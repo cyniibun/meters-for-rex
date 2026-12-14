@@ -17,7 +17,8 @@ class MeterTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
-        env = patch.dict(os.environ, HOME=tmp.name, REX_METER_HIDE='')
+        env = patch.dict(os.environ, HOME=tmp.name, PATH=tmp.name, REX_METER_HIDE='',
+                         CODEX_HOME='', CLAUDE_CONFIG_DIR='', XDG_DATA_HOME='')
         env.start()
         self.addCleanup(env.stop)
         self.api = runpy.run_path(str(root/'rex-meter'))
@@ -26,10 +27,50 @@ class MeterTests(unittest.TestCase):
         return subprocess.run([sys.executable, root/'rex-meter', *args], input=data,
                               capture_output=True, text=True, check=check)
 
+    def test_path_detection_and_setup(self):
+        self.assertIn('No agents detected',self.cli('once').stdout)
+        for key in ('codex','claude','opencode','gemini'):
+            path = self.home/key
+            path.touch(mode=0o700)
+        self.assertEqual(set(self.api['sources']),self.api['detect']())
+        subprocess.run([sys.executable,root/'install.py'],check=True,capture_output=True)
+        config = self.home/'.claude/settings.json'
+        self.assertIn('rex-meter hook',json.loads(config.read_text())['statusLine']['command'])
+
+    def test_auto_readers(self):
+        import datetime
+        import sqlite3
+        import time
+        db = self.api['opencode_db']
+        db.parent.mkdir(parents=True)
+        conn = sqlite3.connect(db)
+        conn.execute('create table message(time_created integer,data text)')
+        msg = {'role':'assistant','tokens':{'input':100,'output':52,'cache':{'read':34,'write':5}}}
+        conn.executemany('insert into message values (?,?)',[(int(time.time()*1000),json.dumps(msg)),(0,json.dumps(msg))])
+        conn.commit()
+        conn.close()
+        reader = self.api['Reader']()
+        def read(): return self.api['view'](reader,36,36,False)
+        self.assertIn('139',read())
+        self.assertNotIn('GEMINI',read())
+        folder = self.api['gemini_root']/'project/chats'
+        folder.mkdir(parents=True)
+        m = {'type':'gemini','id':'one','tokens':{'input':568,'output':40,'thoughts':9},
+             'timestamp':datetime.datetime.now().isoformat()}
+        (folder/'session-test.jsonl').write_text(json.dumps(m)+'\n'+json.dumps(m)+'\n')
+        (folder/'session-old.json').write_text(json.dumps({'messages':[m]}))
+        self.assertIn('GEMINI',read())
+        self.assertIn('568',read())
+        self.assertIn('49',read())
+        self.cli('report','Gemini',data=sample)
+        self.assertNotIn('GEMINI',read())
+        self.assertIn('42%',read())
+
     def test_refresh_and_removal(self):
         reader = self.api['Reader']()
         def read():
             return self.api['view'](reader, 32, 20, False)
+        self.api['codex_root'].mkdir(parents=True)
         self.assertIn('CODEX', read())
         self.cli('report','My Agent',data=sample)
         self.assertIn('42%', read())
@@ -45,6 +86,7 @@ class MeterTests(unittest.TestCase):
                           ('Bad','{"today":{"input":-1}}'),('Bad','{"context":NaN}')]:
             self.assertNotEqual(self.cli('report',name,data=data,check=False).returncode,0)
         (self.api['agents']/'Broken.json').write_text('{')
+        self.api['claude_root'].mkdir(parents=True)
         out = self.cli('once').stdout
         for text in ('CLAUDE','Good','42%','Invalid JSON data'):
             self.assertIn(text,out)

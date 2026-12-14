@@ -2,6 +2,8 @@
 """Local usage sidebar for Rex."""
 import datetime as dt
 import re
+import sqlite3
+from contextlib import closing
 import json, os, pathlib, select, shutil, subprocess, sys, tempfile, time, termios, tty
 
 home = pathlib.Path.home()
@@ -30,6 +32,79 @@ def hook(data):
 
 agents = home/'.config/rex-meter/agents'
 name_pattern = re.compile(r'[A-Za-z0-9][A-Za-z0-9 _.-]{0,31}')
+
+codex_root = pathlib.Path(os.getenv('CODEX_HOME') or home/'.codex')/'sessions'
+claude_root = pathlib.Path(os.getenv('CLAUDE_CONFIG_DIR') or home/'.claude')/'projects'
+gemini_root = home/'.gemini/tmp'
+opencode_db = pathlib.Path(os.getenv('XDG_DATA_HOME') or home/'.local/share')/'opencode/opencode.db'
+sources = {'codex':codex_root, 'claude':claude_root, 'gemini':gemini_root, 'opencode':opencode_db}
+
+def detect():
+    hidden = {s.strip().lower() for s in os.getenv('REX_METER_HIDE','').split(',')}
+    return {key for key,path in sources.items() if key not in hidden and
+            (path.exists() or shutil.which(key) or (key=='claude' and cache.exists()))}
+
+class AdditionalUsage:
+    def __init__(self):
+        self.files = {}
+        self.daily = {}
+        self.db_signature = None
+
+    def gemini(self,start):
+        events = {}
+        for path in gemini_root.glob('*/chats/session-*.json*'):
+            if path.suffix not in ('.json','.jsonl'): continue
+            try:
+                stat = path.stat()
+                if stat.st_mtime < start: continue
+                sig = (stat.st_mtime_ns,stat.st_size)
+                if self.files.get(path) != sig:
+                    messages = {}
+                    with path.open(encoding='utf8') as fp:
+                        if path.suffix == '.json':
+                            records = json.load(fp)['messages']
+                        else:
+                            records = (json.loads(line) for line in fp if line.strip())
+                        for msg in records:
+                            if msg.get('type')!='gemini' or not msg.get('tokens'): continue
+                            t = dt.datetime.fromisoformat(msg['timestamp'].replace('Z','+00:00')).timestamp()
+                            if t < start: continue
+                            u = msg['tokens']
+                            values = (u['input'],u['output'],u.get('cached',0),u.get('thoughts',0))
+                            if all(type(v) is int and v>=0 for v in values):
+                                messages[msg['id']] = (values[0],values[1]+values[3],values[2],t)
+                    self.daily[path] = messages
+                    self.files[path] = sig
+            except (OSError,ValueError,TypeError,KeyError,AttributeError,RecursionError):
+                pass
+            events.update(self.daily.get(path,{}))
+        return list(events.values())
+
+    def opencode(self,start):
+        if not opencode_db.is_file(): return []
+        events = []
+        try:
+            wal = opencode_db.with_name(opencode_db.name+'-wal')
+            signature = tuple((p.stat().st_mtime_ns,p.stat().st_size) if p.exists() else None
+                              for p in (opencode_db,wal))
+            if signature == self.db_signature:
+                return self.db_events
+            with closing(sqlite3.connect(opencode_db.absolute().as_uri()+'?mode=ro',uri=True,timeout=0.1)) as db:
+                for stamp,data in db.execute('SELECT time_created,data FROM message WHERE time_created >= ?', (int(start*1000),)):
+                    try:
+                        msg = json.loads(data)
+                        if msg.get('role')!='assistant' or not msg.get('tokens'): continue
+                        u = msg['tokens']
+                        c = u.get('cache') or {}
+                        a,b,r,w = u['input'],u['output'],c.get('read',0),c.get('write',0)
+                        if all(type(v) is int and v>=0 for v in (a,b,r,w)) and type(stamp) is int:
+                            events.append((a+r+w,b,r,stamp/1000))
+                    except (ValueError,TypeError,KeyError,AttributeError,RecursionError):
+                        continue
+        except (sqlite3.Error,OSError):
+            return None
+        self.db_signature, self.db_events = signature, events
+        return events
 
 def valid_name(name):
     return (name_pattern.fullmatch(name) and name == name.strip()
@@ -107,23 +182,33 @@ def cards(reader):
         gauges = [(key,*s.get(key,(None,None))) for key in ('5h','7d')]
         gauges.append(('ctx',s.get('ctx'),None))
         yield ('CODEX','CLAUDE')[i],(81,215)[i],s.get('time'),gauges,tokens,events
-    yield from custom_cards()
+    custom = list(custom_cards())
+    for key,hue in [('gemini',111),('opencode',114)]:
+        if key not in reader.active or any(card[0].lower()==key for card in custom):
+            continue
+        events = getattr(reader.extra,key)(reader.start)
+        stamp = max((e[3] for e in events or []),default=None)
+        tokens = {label:sum(e[j] for e in events) for j,label in enumerate(('input','output','cached'))} if events else {}
+        yield key.upper(),hue,stamp,[],tokens,events
+    yield from custom
 
 class Reader:
     def __init__(self):
         self.day = None
         self.offset = 0
-        hidden = os.getenv('REX_METER_HIDE','').lower().split(',')
-        self.hidden = {i for i,key in enumerate(('codex','claude')) if key in hidden}
+        self.active = set()
 
     def update(self):
+        self.active = detect()
+        self.hidden = {i for i,key in enumerate(('codex','claude')) if key not in self.active}
         day = dt.date.today()
         if day != self.day:
             self.day, self.positions, self.events, self.codex = day, {}, [{},{}], {}
+            self.extra = AdditionalUsage()
             self.start = dt.datetime.combine(day,dt.time()).timestamp()
-        for i, folder in enumerate(['.codex/sessions','.claude/projects']):
+        for i, folder in enumerate([codex_root,claude_root]):
             if i in self.hidden: continue
-            for path in (home/folder).rglob('*.jsonl'):
+            for path in folder.rglob('*.jsonl'):
                 try:
                     st = path.stat()
                     offset = self.positions.get((path,st.st_ino),0)
@@ -211,7 +296,9 @@ def view(reader,width,height,color=True):
         age = duration(now-stamp)+' ago' if stamp else 'waiting'
         row(name,age,hue)
         if events is None and not stamp:
-            row('Invalid JSON data',c=203)
+            row('Database unavailable' if hue==114 else 'Invalid JSON data',c=203)
+        elif not gauges and not tokens:
+            row('No usage today',c=246)
         for k,pct,end in gauges:
             if end and end<=now: pct=None
             if pct is None:
@@ -230,7 +317,7 @@ def view(reader,width,height,color=True):
                 if key in tokens: row(label,count(tokens[key]))
         elif tokens:
             row('In / out', '/'.join(count(tokens[key]) for key in ('input','output')))
-        if height>=31 and events is not None:
+        if height>=31 and events:
             bins = [0]*w
             for a,b,_,t in events:
                 j = int((now-t)/3600)
@@ -238,6 +325,8 @@ def view(reader,width,height,color=True):
             row('Hourly · today',c=246)
             row(''.join('▁▂▃▄▅▆▇█'[round(7*x/max(1,max(bins)))] if x else '·' for x in bins),c=hue)
         row('─'*w,c=240)
+    if len(rows)==2:
+        row('No agents detected',c=215)
     if color and len(rows)>=height:
         size = max(1,height-3)
         reader.offset = max(0,min(reader.offset,len(rows)-2-size))
@@ -268,7 +357,12 @@ def live():
 
 if __name__=='__main__':
     args=sys.argv[1:]
-    if args[:1]==['report'] and len(args)==2: report(args[1])
+    if args==['detect']:
+        active = detect()
+        for key,path in sources.items():
+            status = 'ready' if path.exists() else 'waiting for data'
+            print(key, status if key in active else 'absent or hidden')
+    elif args[:1]==['report'] and len(args)==2: report(args[1])
     elif args[:1]==['forget'] and len(args)==2:
         if not valid_name(args[1]): sys.exit('Invalid custom agent name')
         (agents/(args[1]+'.json')).unlink(missing_ok=True)

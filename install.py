@@ -1,14 +1,14 @@
-import hashlib,json,os,shlex,shutil,sys,tempfile
+import subprocess,hashlib,json,os,shlex,shutil,sys,tempfile
 from pathlib import Path
 target=Path.home()/'.local/bin/rex-meter'
 src=Path(__file__).with_name('rex-meter')
-config=Path.home()/'.claude/settings.json'
+config=Path(os.getenv('CLAUDE_CONFIG_DIR') or Path.home()/'.claude')/'settings.json'
 original=config.read_bytes() if config.exists() else b'{}'
 settings=json.loads(original)
 hook={'type':'command','command':shlex.quote(str(target))+' hook'}
 remove=sys.argv[1:]==['remove']
 if target.exists() and target.read_bytes()!=src.read_bytes():
-    if remove or hashlib.sha256(target.read_bytes()).hexdigest()!='3cb12540e14ef9feb3d7d29863f4ba3b790341841082d905263bf37cdee9ca4a':
+    if remove or hashlib.sha256(target.read_bytes()).hexdigest() not in ('bd7949aac8f5fb83354971afad6fb40cdc54bb646ed412cb229ea0a3d51b5fca','3cb12540e14ef9feb3d7d29863f4ba3b790341841082d905263bf37cdee9ca4a'):
         sys.exit('Different rex-meter already installed')
 if remove:
     if settings.get('statusLine')==hook: del settings['statusLine']
@@ -17,20 +17,23 @@ else:
     target.parent.mkdir(parents=True,exist_ok=True)
     shutil.copyfile(src,target)
     target.chmod(0o700)
-    if config.exists() and '--no-hook' not in sys.argv:
+    if (config.exists() or shutil.which('claude')) and '--no-hook' not in sys.argv:
         settings.setdefault('statusLine',hook)
     if settings.get('statusLine')!=hook:
         print('Skipping Claude status line')
 if settings!=json.loads(original):
     backup=config.with_name('settings.json.before-rex-meter')
-    if not backup.exists():
+    config.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+    if config.exists() and not backup.exists():
         with backup.open('xb') as f:
             os.fchmod(f.fileno(),0o600)
             f.write(original)
     with tempfile.NamedTemporaryFile('w',dir=config.parent,delete=False) as f:
         json.dump(settings,f,indent=2,ensure_ascii=False)
         f.write('\n')
-    if config.read_bytes()!=original: sys.exit('Settings changed during install')
+    if (config.read_bytes() if config.exists() else b'{}')!=original: sys.exit('Settings changed during install')
     os.replace(f.name,config)
 if remove: target.unlink(missing_ok=True)
 print('Removed' if remove else 'Installed',target)
+
+if not remove: subprocess.run([sys.executable,target,'detect'],check=True)

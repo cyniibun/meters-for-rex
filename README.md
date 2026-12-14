@@ -1,8 +1,8 @@
 # Meters for Rex
 
-A small terminal sidebar for [Rex](https://www.superlogical.com/rex/docs) on macOS. See usage for Codex, Claude Code and custom agents side by side with your work.
+A small terminal sidebar for [Rex](https://www.superlogical.com/rex/docs) on macOS. See usage for Codex, Claude Code, Gemini CLI, OpenCode and custom agents side by side with your work.
 
-[Install](#install) · [Open the sidebar](#open-the-sidebar) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
+[Install](#install) · [Supported agents](#supported-agents) · [Open the sidebar](#open-the-sidebar) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
 
 ```text
  REX  /  USAGE               14:20
@@ -38,9 +38,24 @@ cd meters-for-rex
 /usr/bin/python3 install.py
 ```
 
-The installer copies the executable to `~/.local/bin`. If Claude settings exist and no status line is configured, it backs them up to `~/.claude/settings.json.before-rex-meter` and adds a [Claude Code status line](https://code.claude.com/docs/en/statusline). Existing status lines are preserved. Use `/usr/bin/python3 install.py --no-hook` to skip this step.
+The installer copies the executable to `~/.local/bin`. If Claude Code is on your PATH or has a settings file and no status line is configured, it backs them up to `~/.claude/settings.json.before-rex-meter` and adds a [Claude Code status line](https://code.claude.com/docs/en/statusline). Existing status lines are preserved. Use `/usr/bin/python3 install.py --no-hook` to skip this step.
 
-To upgrade the original release, run `git pull --ff-only` and `/usr/bin/python3 install.py` in the checkout, then close and reopen existing sidebars.
+To upgrade a previous release, run `git pull --ff-only` and `/usr/bin/python3 install.py` in the checkout, then close and reopen existing sidebars.
+
+## Supported agents
+
+The installer prints a detection summary. Run `rex-meter detect` anytime to check again. The dashboard also checks your PATH and local data locations on every refresh. You don't need a custom script for these four agents.
+
+| Agent | Automatically displayed | Local source |
+| --- | --- | --- |
+| Codex | Daily tokens, estimated context and reported limits | `~/.codex/sessions` |
+| Claude Code | Daily tokens, plus context and reported limits with the status line | `~/.claude/projects` and the status line |
+| Gemini CLI | Daily input, cached and output tokens including thoughts | `~/.gemini/tmp/*/chats/session-*.json` or `.jsonl` |
+| OpenCode | Daily input including cache reads and writes, cached reads and output | `~/.local/share/opencode/opencode.db` (SQLite, read-only) |
+
+**Waiting for data** means the executable was found but its local records are missing. Run a session in that agent first. **Ready** means the data location exists, even if there are no messages today. Old records can still appear after an uninstall. Hide a source with `REX_METER_HIDE=opencode rex-meter`.
+
+The readers respect `CODEX_HOME`, `CLAUDE_CONFIG_DIR` and `XDG_DATA_HOME` for their respective sources. If you install Claude Code later, rerun the installer to enable its status line. No agent programs are launched or account credentials requested. Gemini CLI and OpenCode show local activity only. Token counts cannot tell you the remaining account quota.
 
 ## Open the sidebar
 
@@ -109,7 +124,7 @@ Supply at least one field. Agent names can be up to 32 characters and limit labe
 
 Only send metrics. The sidebar reads JSON as data and never runs code from the agents directory. Use `rex-meter forget "My Agent"` to delete its snapshot. Stop any external updater first.
 
-Press **j** to scroll down and **k** to scroll up when the list exceeds the pane. To show only custom agents, launch with `REX_METER_HIDE=codex,claude rex-meter`. To hide one built-in, give just its lowercase name.
+Press **j** to scroll down and **k** to scroll up when the list exceeds the pane. A custom snapshot named Gemini or OpenCode takes precedence over its automatic reader. To show only custom agents, launch with `REX_METER_HIDE=codex,claude,gemini,opencode rex-meter`. To hide one built-in, give just its lowercase name.
 
 ## What the numbers mean
 
