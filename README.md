@@ -1,6 +1,6 @@
 # Meters for Rex
 
-A small terminal sidebar for [Rex](https://www.superlogical.com/rex/docs) on macOS. See usage for Codex, Claude Code, Gemini CLI, OpenCode and custom agents side by side with your work.
+Track AI agent usage in a [Rex](https://www.superlogical.com/rex/docs) sidebar on macOS. Meters automatically detects supported agents and shows token counts, context usage and reset times when available. You can also add custom agents with a local JSON file.
 
 [Install](#install) · [Supported agents](#supported-agents) · [Open the sidebar](#open-the-sidebar) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
 
@@ -23,6 +23,12 @@ A small terminal sidebar for [Rex](https://www.superlogical.com/rex/docs) on mac
  ctx ━━━━━──────────────────   22%
  In / out               2.40M/45k
  ─────────────────────────────────
+ GEMINI                     4m ago
+ In / out                 820k/18k
+ ─────────────────────────────────
+ OPENCODE                   8m ago
+ In / out                 410k/12k
+ ─────────────────────────────────
  Used %                     q quit
 ```
 
@@ -30,7 +36,7 @@ Example values. Bars show **percent used**. They turn yellow at 75% and red at 9
 
 ## Install
 
-You'll need Rex in /Applications, Python 3.9+ at /usr/bin/python3 (available with the Xcode Command Line Tools). Claude Code is optional. No pip packages required.
+You'll need Rex in /Applications, Python 3.9+ at /usr/bin/python3 (available with the Xcode Command Line Tools). No specific agent is required. No pip packages required.
 
 ```sh
 git clone https://github.com/cyniibun/meters-for-rex.git
@@ -59,7 +65,7 @@ The readers respect `CODEX_HOME`, `CLAUDE_CONFIG_DIR` and `XDG_DATA_HOME` for th
 
 ## Open the sidebar
 
-After installation, open a new or existing Rex session. At the **shell prompt** in the pane you want to work beside, run the following command. If Codex or Claude Code is already running there, use a separate shell pane in that session.
+After installation, open a new or existing Rex session. At the **shell prompt** in the pane you want to work beside, run the following command. If an agent is already running there, use a separate shell pane in that session.
 
 ```sh
 rex-meter
@@ -134,7 +140,7 @@ The sidebar checks local files every four seconds. Limits update when the provid
 - **ctx** reflects the most recently reported session for each tool on this Mac. Codex context is estimated from the latest request.
 - **In / out** estimates today's tokens across local sessions since local midnight. Input includes cached tokens. These counts can differ from billing.
 
-The script reads local session logs in ~/.codex/sessions and ~/.claude/projects. It saves custom snapshots in `~/.config/rex-meter/agents/` and Claude percentages and timestamps in ~/Library/Caches/RexMeter/claude.json. It makes no external network requests.
+Meters reads the local files listed under [Supported agents](#supported-agents). It saves custom snapshots in `~/.config/rex-meter/agents/` and Claude percentages and timestamps in `~/Library/Caches/RexMeter/claude.json`. It makes no external network requests.
 
 ## Uninstall
 
