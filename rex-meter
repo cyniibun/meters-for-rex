@@ -45,6 +45,59 @@ def eta_label(eta,now):
     when = dt.datetime.fromtimestamp(eta)
     return when.strftime('%H:%M' if when.date()==dt.datetime.fromtimestamp(now).date() else '%a %H:%M')
 
+def response_time(data):
+    """A status line redraw may be much later than the model response."""
+    path = data.get('transcript_path')
+    if not path: return None
+    try:
+        with pathlib.Path(path).open('rb') as fp:
+            size = os.fstat(fp.fileno()).st_size
+            fp.seek(max(0,size-524288))
+            for line in reversed(fp.read().splitlines()):
+                if b'"assistant"' not in line: continue
+                try:
+                    obj = json.loads(line)
+                    if obj.get('type')=='assistant' and obj.get('message',{}).get('usage'):
+                        return dt.datetime.fromisoformat(obj['timestamp'].replace('Z','+00:00')).timestamp()
+                except (KeyError,ValueError,TypeError,AttributeError):
+                    continue
+    except (OSError,TypeError):
+        pass
+    return None
+
+def update_claude(incoming):
+    import fcntl
+    cache.parent.mkdir(parents=True,exist_ok=True,mode=0o700)
+    with cache.with_suffix('.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        try:
+            out = json.loads(cache.read_text())
+        except (OSError,ValueError):
+            out = {}
+        stamp = incoming['time']
+        history = out.setdefault('history',{})
+        times = out.setdefault('times',{})
+        for key in ('5h','7d'):
+            if key in out:
+                times.setdefault(key,out.get('time',0))
+            if key not in incoming or stamp<times.get(key,0): continue
+            pct,end = incoming[key]
+            if end and end<=time.time(): continue
+            if key in out:
+                previous,reset = out[key]
+                if end and reset and abs(reset-end)<=60 and pct<previous:
+                    continue
+            out[key] = [pct,end]
+            times[key] = stamp
+            observe(history,key,stamp,pct,end)
+        if stamp>=out.get('time',0) and incoming.get('ctx') is not None:
+            out['ctx'] = incoming['ctx']
+        out['time'] = max(times.values(),default=stamp)
+        with tempfile.NamedTemporaryFile('w',dir=cache.parent,delete=False) as fp:
+            json.dump(out,fp)
+        os.replace(fp.name,cache)
+        return out
+
 def hook(data):
     limits = data.get('rate_limits') or {}
     out = {'time': time.time(), 'ctx': (data.get('context_window') or {}).get('used_percentage')}
@@ -58,20 +111,13 @@ def hook(data):
     if out['ctx'] is not None:
         label.append(f"ctx {out['ctx']}%")
     if len(out)>2 or out['ctx'] is not None:
-        try:
-            previous = json.loads(cache.read_text())
-        except (OSError,ValueError):
-            previous = {}
-        history = previous.get('history',{})
-        for key in ('5h','7d'):
-            for snap in (previous,out):
-                if key in snap:
-                    observe(history,key,snap.get('time'),*snap[key])
-        out['history'] = history
-        cache.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        with tempfile.NamedTemporaryFile('w',dir=cache.parent,delete=False) as fp:
-            json.dump(out,fp)
-        os.replace(fp.name,cache)
+        received = response_time(data)
+        if received is not None:
+            out['time'] = min(received,out['time'])
+        elif data.get('transcript_path') and cache.exists():
+            print('  ·  '.join(label))
+            return
+        update_claude(out)
     print('  ·  '.join(label))
 
 agents = home/'.config/rex-meter/agents'
@@ -286,6 +332,7 @@ class Reader:
             claude = json.loads(cache.read_text())
         except (OSError,ValueError):
             claude = {}
+        self.claude_times = claude.get('times',{})
         for key,points in claude.get('history',{}).items():
             self.history['CLAUDE',key] = points
         return self.codex,claude
@@ -532,9 +579,10 @@ def view(reader,width,height,color=True,menu=None):
                 row(k.ljust(4)+(' ' if len(k)>=4 else '')+bar,f'{pct:.0f}%',203 if pct>=90 else 220 if pct>=75 else 79)
                 if end:
                     key = (name,k)
-                    observe(reader.history,key,stamp,pct,end)
+                    reading = reader.claude_times.get(k,stamp) if name=='CLAUDE' else stamp
+                    observe(reader.history,key,reading,pct,end)
                     points = reader.history.get(key,[])
-                    if points and points[-1][0]!=stamp: points = []
+                    if points and points[-1][0]!=reading: points = []
                     status,eta = forecast(points,now,k=='7d')
                     if eta is not None:
                         row(status,eta_label(eta,now),220)

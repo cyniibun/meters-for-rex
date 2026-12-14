@@ -42,6 +42,24 @@ class MeterTests(unittest.TestCase):
         self.api['observe'](history,'5h',now+60,71,now+18000)
         self.assertEqual(len(history['5h']),1)
 
+    def test_claude_redraw_does_not_replace_newer_limits(self):
+        import datetime,time
+        now = time.time()
+        track = self.home/'session.jsonl'
+        for age,percent in [(60,82),(900,77),(30,77)]:
+            record = {'type':'assistant','timestamp':datetime.datetime.fromtimestamp(now-age).isoformat(),
+                      'message':{'usage':{'input_tokens':10}}}
+            track.write_text(json.dumps(record)+'\n')
+            with patch('builtins.print'):
+                self.api['hook']({'transcript_path':str(track),'rate_limits':{
+                    'seven_day':{'used_percentage':percent,'resets_at':int(now+7200)}}})
+        saved = json.loads(self.api['cache'].read_text())
+        self.assertEqual(saved['7d'][0],82)
+        self.assertAlmostEqual(saved['time'],now-60,places=4)
+        update = self.api['update_claude']
+        self.assertEqual(update({'time':now,'5h':[20,now+900]})['7d'][0],82)
+        self.assertEqual(update({'time':now,'7d':[2,now+604800]})['7d'][0],2)
+
     def test_claude_status_rows(self):
         import time
         now = time.time()

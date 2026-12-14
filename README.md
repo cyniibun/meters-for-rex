@@ -221,7 +221,7 @@ Each limit with a reset time has its own status. The estimate is local and can c
 | Awaiting update | The estimate has passed or the last reading is older than 10 minutes for short limits or an hour for weekly limits. |
 | Limit reached | The latest reading reports 100% usage. |
 
-Codex readings come from local session history. Claude Code builds its history as the status line updates. Custom limits with reset timestamps build history while the sidebar runs.
+Codex readings come from local session history. Claude Code builds its history as the status line updates. Meters uses response timestamps to ignore older session redraws and keeps the highest reported percentage for each matching reset window. This assumes one Claude account. The desktop app may show newer figures until Claude Code receives another response. Custom limits with reset timestamps build history while the sidebar runs.
 
 ## Frequently asked questions
 
