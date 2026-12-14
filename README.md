@@ -4,45 +4,22 @@ See how close you are to your **Codex and Claude Code usage limits** without lea
 
 The dashboard runs in a split pane beside your work. It reads local usage records every four seconds and makes no external network requests.
 
-[Install](#install) · [Supported agents](#supported-agents) · [Open the sidebar](#open-the-sidebar) · [Keyboard shortcuts](#keyboard-shortcuts) · [Themes](#themes) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
+[Install](#install) · [Supported agents](#supported-agents) · [Open the sidebar](#open-the-sidebar) · [Keyboard shortcuts](#keyboard-shortcuts) · [Themes](#themes) · [Customize colors](#customize-colors) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
+
+<p align="center">
+  <img src="docs/rex-cyn-pink.png" width="349" alt="Meters for Rex running in a Rex pane with the Cyn Pink theme, showing Codex and Claude usage limits, reset times and hourly token activity">
+  <br>
+  <em>Live Rex sidebar with sample data in Cyn Pink. Press <kbd>t</kbd>, <kbd>2</kbd>, then <kbd>Enter</kbd> to try it.</em>
+</p>
 
 ## What the Rex sidebar shows
 
 - **Rate limits and reset times** for Codex and Claude Code when reported, including five-hour and weekly usage.
+- **Runout warnings** with an estimated local time and how long you might have to wait for reset.
 - **Context window usage** for the most recently reported Codex and Claude Code sessions.
 - **Daily token counts** for all four supported agents, with cached input and hourly activity in taller panes.
 
 After installation, run `rex-meter` at a shell prompt in Rex to open the sidebar. Press **t** to preview themes or **q** to close it.
-
-```text
- REX  /  USAGE               14:20
- ─────────────────────────────────
- CODEX                     <1m ago
- 5h  ━━━━━──────────────────   22%
-     resets in              2h 10m
- 7d  ━━━━━━━━━━━────────────   48%
-     resets in               4d 3h
- ctx ━━━────────────────────   13%
- In / out               1.20M/32k
- ─────────────────────────────────
- CLAUDE                     2m ago
- 5h  ━━━━━━━━━──────────────   39%
-     resets in              1h 12m
- 7d  ━━━━━━━━━━━━━━━━━━─────   78%
-     resets in               2d 5h
- ctx ━━━━━──────────────────   22%
- In / out               2.40M/45k
- ─────────────────────────────────
- GEMINI                     4m ago
- In / out                 820k/18k
- ─────────────────────────────────
- OPENCODE                   8m ago
- In / out                 410k/12k
- ─────────────────────────────────
- Used %          t default  q quit
-```
-
-Example values. Bars show **percent used**. They turn yellow at 75% and red at 90%. Taller panes show cached input and hourly token activity.
 
 ## Install
 
@@ -138,14 +115,17 @@ Only Cyn Pink sets its own background. The other presets inherit your terminal b
 
 ### Customize colors
 
-Run these commands at a shell prompt. Other open sidebars pick up changes on their next refresh.
+Start with any preset and change one color at a time from a shell prompt. Each edit saves immediately and appears on the next refresh. The picker labels the edited palette **custom**. If you already have custom colors you want to keep, export them before switching presets.
 
 ```sh
 rex-meter theme                       # Show swatches and available colors
-rex-meter theme ocean                 # Apply a preset
+rex-meter theme cyn-pink              # Start with the screenshot palette
 rex-meter theme set normal '#66FFCC'  # Change the low-usage gauge
 rex-meter theme set title '#DAB6FF'   # Change the heading
+rex-meter theme export my-mix.json    # Save a copy under a new filename
 ```
+
+To restore your edits later, run `rex-meter theme import my-mix.json`. To return to the screenshot colors, run `rex-meter theme cyn-pink`.
 
 Use quoted six-digit hex colors. Choose from `background`, `title`, `text`, `divider`, `muted`, `normal`, `warning`, `critical`, `codex`, `claude`, `gemini`, `opencode` and `custom` (the shared color for additional agents). The thresholds stay at 75% and 90%.
 
@@ -205,6 +185,16 @@ The sidebar checks local files every four seconds. Limits update when the provid
 - **In / out** estimates today's tokens across local sessions since local midnight. Input includes cached tokens. These counts can differ from billing.
 
 Meters reads the local files listed under [Supported agents](#supported-agents). It saves custom snapshots in `~/.config/rex-meter/agents/` and Claude percentages and timestamps in `~/Library/Caches/RexMeter/claude.json`. It makes no external network requests.
+
+### How runout estimates work
+
+**Est. runout** shows when you might hit 100% if your recent pace continues. **Before reset** shows the estimated wait until the limit refreshes. In the screenshot, usage is projected to hit the limit at 13:23, about 1 hour and 10 minutes before reset.
+
+Meters uses changes in reported percentages, independent of token counts. It needs a reset time, three readings and at least two percentage points of growth in the same window. The five-hour forecast uses up to the last hour with at least five minutes of history. Weekly forecasts use up to 24 hours with at least one hour of history. A drop in usage or a new reset window starts a fresh estimate.
+
+Warnings appear only for projected runouts more than a minute before reset. Meters hides stale forecasts after 10 minutes for short limits or an hour for weekly limits. A missing warning can mean there is too little recent data. The estimate is local and can change with your workload.
+
+Codex readings come from local session history. Claude Code builds its history as the status line updates. Custom limits with reset timestamps build history while the sidebar runs.
 
 ## Frequently asked questions
 

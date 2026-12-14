@@ -11,6 +11,34 @@ cache = home/'Library/Caches/RexMeter/claude.json'
 rex = '/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex'
 script = str(pathlib.Path(__file__).resolve())
 
+def observe(history,key,stamp,pct,end):
+    """Keep one reading per minute and discard earlier reset windows."""
+    if not stamp or not end or pct is None or stamp>=end: return
+    points = history.setdefault(key,[])
+    if points and stamp<=points[-1][0]: return
+    if points and (abs(end-points[-1][2])>60 or pct<points[-1][1]):
+        points.clear()
+    if points and int(stamp//60)==int(points[-1][0]//60):
+        points.pop()
+    points.append([stamp,pct,end])
+    if len(points)>1441: del points[:-1441]
+
+def forecast(points,now,weekly=False):
+    if not points: return
+    last,pct,end = points[-1]
+    span = 86400 if weekly else 3600
+    if pct>=100 or last<now-(3600 if weekly else 600) or last>now: return
+    recent = [p for p in points if p[0]>=last-span]
+    if len(recent)<3: return
+    first,base,_ = recent[0]
+    if last-first<(3600 if weekly else 300) or pct-base<2: return
+    eta = last+(100-pct)*(last-first)/(pct-base)
+    if now<eta<end-60: return eta
+
+def eta_label(eta,now):
+    when = dt.datetime.fromtimestamp(eta)
+    return when.strftime('%H:%M' if when.date()==dt.datetime.fromtimestamp(now).date() else '%a %H:%M')
+
 def hook(data):
     limits = data.get('rate_limits') or {}
     out = {'time': time.time(), 'ctx': (data.get('context_window') or {}).get('used_percentage')}
@@ -24,6 +52,16 @@ def hook(data):
     if out['ctx'] is not None:
         label.append(f"ctx {out['ctx']}%")
     if len(out)>2 or out['ctx'] is not None:
+        try:
+            previous = json.loads(cache.read_text())
+        except (OSError,ValueError):
+            previous = {}
+        history = previous.get('history',{})
+        for key in ('5h','7d'):
+            for snap in (previous,out):
+                if key in snap:
+                    observe(history,key,snap.get('time'),*snap[key])
+        out['history'] = history
         cache.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         with tempfile.NamedTemporaryFile('w',dir=cache.parent,delete=False) as fp:
             json.dump(out,fp)
@@ -197,6 +235,8 @@ class Reader:
         self.day = None
         self.offset = 0
         self.active = set()
+        self.history = {}
+        self.codex_samples = {}
 
     def update(self):
         self.active = detect()
@@ -230,10 +270,18 @@ class Reader:
                                 continue
                 except OSError:
                     continue
+        if self.codex_samples:
+            for name,minutes in self.codex_samples.items():
+                points = self.history.pop(('CODEX',name),[])
+                for t,pct,end in sorted(points+list(minutes.values())):
+                    observe(self.history,('CODEX',name),t,pct,end)
+            self.codex_samples.clear()
         try:
             claude = json.loads(cache.read_text())
         except (OSError,ValueError):
             claude = {}
+        for key,points in claude.get('history',{}).items():
+            self.history['CLAUDE',key] = points
         return self.codex,claude
 
     def add(self,i,obj):
@@ -254,22 +302,29 @@ class Reader:
             limits = p.get('rate_limits') or {}
             info = p.get('info') or {}
             u = info.get('last_token_usage') or {}
-            if limits.get('limit_id','codex')=='codex' and t>=self.codex.get('time',0):
+            if limits.get('limit_id','codex')=='codex':
                 snap = {'time':t}
                 for k,name in [('primary','5h'),('secondary','7d')]:
                     w = limits.get(k)
                     if w:
                         snap[name] = [w['used_percent'],w.get('resets_at')]
+                        samples = self.codex_samples.setdefault(name,{})
+                        minute = int(t//60)
+                        if samples.get(minute,[-1])[0]<=t and w.get('resets_at'):
+                            samples[minute] = [t,*snap[name]]
+                if t<self.codex.get('time',0): return self.record_codex(info,u,t)
                 if len(snap)>1:
                     self.codex = snap
                 if info.get('model_context_window') and u and self.codex:
                     self.codex['ctx'] = 100*u['total_tokens']/info['model_context_window']
-            totals = info.get('total_token_usage') or {}
-            if not totals or not u: return
-            key = tuple(totals.get(k) for k in ('input_tokens','output_tokens','total_tokens'))
-            cached = u.get('cached_input_tokens',0)
-            inp = u['input_tokens']
+            return self.record_codex(info,u,t)
         self.events[i][key] = (inp,u['output_tokens'],cached,t)
+
+    def record_codex(self,info,u,t):
+        totals = info.get('total_token_usage') or {}
+        if not totals or not u: return
+        key = tuple(totals.get(k) for k in ('input_tokens','output_tokens','total_tokens'))
+        self.events[0][key] = (u['input_tokens'],u['output_tokens'],u.get('cached_input_tokens',0),t)
 
 def duration(seconds):
     m = max(0,int(seconds/60))
@@ -469,9 +524,19 @@ def view(reader,width,height,color=True,menu=None):
                 used = round(n*min(100,max(0,pct))/100)
                 bar = '━'*used+'─'*(n-used) if n>=3 else ''
                 row(k.ljust(4)+(' ' if len(k)>=4 else '')+bar,f'{pct:.0f}%',203 if pct>=90 else 220 if pct>=75 else 79)
-                if end and height>=21: row('    resets in',duration(end-now),246)
+                if end:
+                    key = (name,k)
+                    observe(reader.history,key,stamp,pct,end)
+                    eta = forecast(reader.history.get(key,[]),now,k=='7d')
+                    if pct>=100:
+                        row('Limit reached',c=203)
+                    elif eta and stamp and reader.history[key][-1][0]==stamp:
+                        row('Est. runout',eta_label(eta,now),220)
+                        row('Before reset',duration(end-eta),220)
+                    if height>=21: row('    resets in',duration(end-now),246)
             if name=='CLAUDE' and gauges[0][1] is None and height>=24:
                 row('Awaiting Claude limits',c=215)
+            if tokens and gauges: row()
             if tokens and (height>=26 or 'input' not in tokens or 'output' not in tokens):
                 row('Today · tokens',c=246)
                 for key,label in [('input','Input'),('output','Output'),('cached','Cached in')]:
