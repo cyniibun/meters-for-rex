@@ -1,8 +1,18 @@
-# Meters for Rex
+# Meters for Rex — AI usage monitor for the Rex terminal
 
-Track AI agent usage in a [Rex](https://www.superlogical.com/rex/docs) sidebar on macOS. Meters automatically detects supported agents and shows token counts, context usage and reset times when available. You can also add custom agents with a local JSON file.
+See how close you are to your **Codex and Claude Code usage limits** without leaving [Rex](https://www.superlogical.com/rex). Meters for Rex is an open-source terminal sidebar for macOS that tracks token usage across OpenAI Codex CLI, Claude Code, Gemini CLI and OpenCode.
+
+The dashboard runs in a split pane beside your work. It reads local usage records every four seconds and makes no external network requests.
 
 [Install](#install) · [Supported agents](#supported-agents) · [Open the sidebar](#open-the-sidebar) · [Keyboard shortcuts](#keyboard-shortcuts) · [Themes](#themes) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
+
+## What the Rex sidebar shows
+
+- **Rate limits and reset times** for Codex and Claude Code when reported, including five-hour and weekly usage.
+- **Context window usage** for the most recently reported Codex and Claude Code sessions.
+- **Daily token counts** for all four supported agents, with cached input and hourly activity in taller panes.
+
+After installation, run `rex-meter` at a shell prompt in Rex to open the sidebar. Press **t** to preview themes or **q** to close it.
 
 ```text
  REX  /  USAGE               14:20
@@ -36,7 +46,7 @@ Example values. Bars show **percent used**. They turn yellow at 75% and red at 9
 
 ## Install
 
-You'll need Rex in /Applications, Python 3.9+ at /usr/bin/python3 (available with the Xcode Command Line Tools). No specific agent is required. No pip packages required.
+Install [Rex for macOS](https://www.superlogical.com/rex) in `/Applications`. The sidebar uses Python 3.9+ at `/usr/bin/python3`, available with the Xcode Command Line Tools. No pip packages are required.
 
 ```sh
 git clone https://github.com/cyniibun/meters-for-rex.git
@@ -44,7 +54,7 @@ cd meters-for-rex
 /usr/bin/python3 install.py
 ```
 
-The installer copies the executable to `~/.local/bin`. If Claude Code is on your PATH or has a settings file and no status line is configured, it backs them up to `~/.claude/settings.json.before-rex-meter` and adds a [Claude Code status line](https://code.claude.com/docs/en/statusline). Existing status lines are preserved. Use `/usr/bin/python3 install.py --no-hook` to skip this step.
+The installer copies the executable to `~/.local/bin`. If Claude Code is on your PATH or has a settings file and no status line is configured, it backs up any existing settings to `~/.claude/settings.json.before-rex-meter` and adds a [Claude Code status line](https://code.claude.com/docs/en/statusline). Existing status lines are preserved. Use `/usr/bin/python3 install.py --no-hook` to skip this step.
 
 To upgrade a previous release, run `git pull --ff-only` and `/usr/bin/python3 install.py` in the checkout, then close and reopen existing sidebars.
 
@@ -195,6 +205,20 @@ The sidebar checks local files every four seconds. Limits update when the provid
 - **In / out** estimates today's tokens across local sessions since local midnight. Input includes cached tokens. These counts can differ from billing.
 
 Meters reads the local files listed under [Supported agents](#supported-agents). It saves custom snapshots in `~/.config/rex-meter/agents/` and Claude percentages and timestamps in `~/Library/Caches/RexMeter/claude.json`. It makes no external network requests.
+
+## Frequently asked questions
+
+### Is Meters for Rex a terminal plugin?
+
+It’s an independent command-line tool that opens a split pane using the [Rex CLI](https://www.superlogical.com/rex/docs). You can also run `rex-meter live` in an existing macOS terminal pane or `rex-meter once` for a plain-text snapshot.
+
+### Can I monitor multiple AI coding agents at once?
+
+Yes. Run `rex-meter detect` to check which agents Meters found. One sidebar combines their activity across local sessions, even if you use separate Rex tabs. You can also [add another agent](#add-an-agent) with a JSON snapshot.
+
+### Why do I see token counts but no usage limits?
+
+Token totals come from local activity. Account limits require separate data from the provider. For Claude Code, check the [status line setup](#install). For Codex, start a session and wait for a request that reports limits. Gemini CLI and OpenCode currently show token activity only.
 
 ## Uninstall
 
