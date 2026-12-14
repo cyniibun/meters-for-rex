@@ -33,7 +33,10 @@ if settings!=json.loads(original):
         f.write('\n')
     if (config.read_bytes() if config.exists() else b'{}')!=original: sys.exit('Settings changed during install')
     os.replace(f.name,config)
-if remove: target.unlink(missing_ok=True)
+if remove:
+    from autostart import configure
+    configure("disable")
+    target.unlink(missing_ok=True)
 print('Removed' if remove else 'Installed',target)
 
 if not remove: subprocess.run([sys.executable,target,'detect'],check=True)

@@ -17,7 +17,7 @@ class MeterTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.home = Path(tmp.name)
-        env = patch.dict(os.environ, HOME=tmp.name, PATH=tmp.name, REX_METER_HIDE='',
+        env = patch.dict(os.environ, HOME=tmp.name, ZDOTDIR=tmp.name, PATH=tmp.name, REX_METER_HIDE='',
                          CODEX_HOME='', CLAUDE_CONFIG_DIR='', XDG_DATA_HOME='')
         env.start()
         self.addCleanup(env.stop)
@@ -208,6 +208,48 @@ class MeterTests(unittest.TestCase):
         self.assertNotIn('CODEX',first)
         reader.offset=100
         self.assertIn('Charlie',self.api['view'](reader,32,12))
+
+    def test_opt_in_startup(self):
+        def run(script,*args):
+            return subprocess.run([sys.executable,root/script,*args],check=True,
+                                  capture_output=True,text=True).stdout
+        rc = self.home/'.zshrc'
+        helper = self.home/'.local/bin/rex-meter-start'
+        rc.write_bytes(b'# my settings')
+        run('install.py')
+        self.assertFalse(helper.exists())
+        self.assertIn('Disabled',run('autostart.py','status'))
+        for _ in range(2):
+            run('autostart.py','enable')
+        self.assertIn('Enabled',run('autostart.py','status'))
+        self.assertEqual(rc.read_bytes().count(b'# End Meters for Rex'),1)
+        self.assertEqual((self.home/'.zshrc.before-rex-meter').read_bytes(),b'# my settings')
+        with rc.open('ab') as f:
+            f.write(b'\n# later changes\n')
+        run('autostart.py','disable')
+        self.assertEqual(rc.read_bytes(),b'# my settings\n# later changes\n')
+        self.assertFalse(helper.exists())
+        run('autostart.py','enable')
+        run('install.py','remove')
+        self.assertFalse(helper.exists())
+        self.assertNotIn('rex-meter',rc.read_text())
+
+    def test_startup_one_meter_per_tab(self):
+        meter = self.home/'.local/bin/rex-meter'
+        meter.parent.mkdir(parents=True)
+        meter.touch()
+        rows = [{'block_id':'a','window_id':'one'},{'block_id':'b','window_id':'two'}]
+        with patch.dict(os.environ,REX_BLOCK='a'), patch('time.sleep'), \
+             patch('subprocess.check_output') as read, patch('subprocess.run') as split:
+            read.return_value = json.dumps({'blocks':rows})
+            runpy.run_path(str(root/'rex-meter-start'))
+            args = split.call_args.args[0]
+            self.assertIn('--focus=false',args)
+            self.assertEqual(args[args.index('--ratio')+1],'25')
+            rows.append({'block_id':'c','window_id':'one'})
+            read.return_value = json.dumps({'blocks':rows})
+            runpy.run_path(str(root/'rex-meter-start'))
+            split.assert_called_once()
 
     def test_install_without_claude_or_with_custom_hook(self):
         config = self.home/'.claude/settings.json'

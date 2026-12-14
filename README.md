@@ -4,7 +4,7 @@ See how close you are to your **Codex and Claude Code usage limits** without lea
 
 The dashboard runs in a split pane beside your work. It reads local usage records every four seconds and makes no external network requests.
 
-[Install](#install) · [Supported agents](#supported-agents) · [Open the sidebar](#open-the-sidebar) · [Keyboard shortcuts](#keyboard-shortcuts) · [Themes](#themes) · [Customize colors](#customize-colors) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
+[Install](#install) · [Auto-start](#auto-start-in-rex) · [Supported agents](#supported-agents) · [Open the sidebar](#open-the-sidebar) · [Keyboard shortcuts](#keyboard-shortcuts) · [Themes](#themes) · [Customize colors](#customize-colors) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
 
 <p align="center">
   <img src="docs/rex-cyn-pink.png" width="349" alt="Meters for Rex running in a Rex pane with the Cyn Pink theme, showing Codex and Claude usage limits, reset times and hourly token activity">
@@ -34,6 +34,25 @@ cd meters-for-rex
 The installer copies the executable to `~/.local/bin`. If Claude Code is on your PATH or has a settings file and no status line is configured, it backs up any existing settings to `~/.claude/settings.json.before-rex-meter` and adds a [Claude Code status line](https://code.claude.com/docs/en/statusline). Existing status lines are preserved. Use `/usr/bin/python3 install.py --no-hook` to skip this step.
 
 To upgrade a previous release, run `git pull --ff-only` and `/usr/bin/python3 install.py` in the checkout, then close and reopen existing sidebars.
+
+## Auto-start in Rex
+
+**Optional, off by default.** If you use zsh on macOS, you can open the sidebar automatically in new Rex sessions and tabs. After [installing](#install), run this from the `meters-for-rex` checkout.
+
+```sh
+/usr/bin/python3 autostart.py enable
+```
+
+Open a new Rex tab to try it. Your shell keeps keyboard focus on the left, and the meter uses the rightmost 25% with your saved theme. The hook skips tabs that already have another pane. It leaves existing tabs alone and runs only for interactive shells with `REX_BLOCK` set.
+
+| From the checkout | Action |
+| --- | --- |
+| `/usr/bin/python3 autostart.py status` | Check whether auto-start is enabled |
+| `/usr/bin/python3 autostart.py disable` | Stop opening the sidebar in future tabs |
+
+Press **q** in the meter to close it for just that tab. To open it again manually, run `rex-meter`.
+
+Enabling installs `~/.local/bin/rex-meter-start` and appends a marked block to `~/.zshrc` (or `$ZDOTDIR/.zshrc` if set). The first time, an existing file is backed up as `.zshrc.before-rex-meter` in the same directory. Disabling removes the matching block and helper while preserving other shell edits.
 
 ## Supported agents
 
@@ -220,6 +239,6 @@ Token totals come from local activity. Account limits require separate data from
 
 ## Uninstall
 
-Close the sidebar and run `/usr/bin/python3 install.py remove` from the original checkout. This removes the matching executable and status line, leaving the settings backup, custom snapshots and cache in place.
+Close the sidebar and run `/usr/bin/python3 install.py remove` from the original checkout. This disables the optional auto-start hook and removes the matching executable and status line, leaving the settings backup, custom snapshots and cache in place.
 
 [MIT license](LICENSE)

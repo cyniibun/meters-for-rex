@@ -1,0 +1,25 @@
+#!/usr/bin/python3
+"""Add a Usage split only to the first interactive shell in a local Rex tab."""
+import json, os, subprocess, time
+from pathlib import Path
+
+rex = '/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex'
+meter = Path.home()/'.local/bin/rex-meter'
+block = os.environ.get('REX_BLOCK')
+if not block or not meter.is_file():
+    raise SystemExit
+for delay in (0.25, 0.6, 1.2):
+    time.sleep(delay)
+    try:
+        rows = json.loads(subprocess.check_output(
+            [rex,'--autostart=false','block','ls','--json'],timeout=5))['blocks']
+        current = next((p for p in rows if p['block_id']==block),None)
+        if not current or not current.get('window_id'):
+            continue
+        if any(p.get('window_id') == current['window_id'] and p['block_id'] != block for p in rows):
+            break
+        subprocess.run([rex,'--autostart=false','split','-b',block,'--split=right','--ratio','25',
+                        '--focus=false','--label','Usage','--shell=none','--',str(meter),'live'],timeout=10)
+        break
+    except (ValueError, KeyError, subprocess.CalledProcessError):
+        continue
