@@ -1,0 +1,8 @@
+{
+  "limits": {
+    "Daily": {"used": 42},
+    "Monthly": {"used": 17}
+  },
+  "context": 31,
+  "today": {"input": 12000, "output": 850, "cached": 3000}
+}

@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Local usage sidebar for Rex."""
 import datetime as dt
+import re
 import json, os, pathlib, select, shutil, subprocess, sys, tempfile, time, termios, tty
 
 home = pathlib.Path.home()
@@ -27,9 +28,93 @@ def hook(data):
         os.replace(fp.name,cache)
     print('  ·  '.join(label))
 
+agents = home/'.config/rex-meter/agents'
+name_pattern = re.compile(r'[A-Za-z0-9][A-Za-z0-9 _.-]{0,31}')
+
+def valid_name(name):
+    return (name_pattern.fullmatch(name) and name == name.strip()
+            and name.lower() not in ('codex','claude'))
+
+def validate(data):
+    """Only accept display metrics. Never execute files in the agents directory."""
+    if not isinstance(data,dict) or not data or set(data)-{'limits','context','today'}:
+        raise ValueError('Expected limits, context or today')
+    def percent(value):
+        if type(value) not in (int,float) or not 0 <= value <= 100:
+            raise ValueError('Expected a percentage from 0 to 100')
+    if 'context' in data:
+        percent(data['context'])
+    if 'limits' in data:
+        limits = data['limits']
+        if not isinstance(limits,dict) or not 1 <= len(limits) <= 12:
+            raise ValueError('Expected 1 to 12 limits')
+        for label,item in limits.items():
+            if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 _.-]{0,11}',label):
+                raise ValueError('Invalid limit label')
+            if not isinstance(item,dict) or set(item)-{'used','resets_at'}:
+                raise ValueError('Expected used and optional resets_at')
+            percent(item.get('used'))
+            end = item.get('resets_at',0)
+            if type(end) is not int or not 0 <= end < 253402300800:
+                raise ValueError('Expected Unix seconds')
+    if 'today' in data:
+        tokens = data['today']
+        if not isinstance(tokens,dict) or not tokens or set(tokens)-{'input','output','cached'}:
+            raise ValueError('Expected input, output or cached')
+        if any(type(n) is not int or not 0 <= n < 10**18 for n in tokens.values()):
+            raise ValueError('Expected nonnegative token counts')
+    return data
+
+def report(name):
+    if not valid_name(name):
+        sys.exit('Choose a unique agent name, e.g. My Agent')
+    path = agents/(name+'.json')
+    try:
+        data = validate(json.load(sys.stdin))
+        agents.mkdir(mode=0o700,parents=True,exist_ok=True)
+        with tempfile.NamedTemporaryFile('w',dir=agents,delete=False) as fp:
+            json.dump(data,fp)
+        os.replace(fp.name,path)
+    except (ValueError,OSError,RecursionError) as exc:
+        sys.exit(str(exc))
+
+def custom_cards():
+    for path in sorted(agents.glob('*.json')):
+        if not valid_name(path.stem) or path.is_symlink() or not path.is_file():
+            continue
+        try:
+            if path.stat().st_size > 65536:
+                raise ValueError()
+            with path.open('rb') as fp:
+                stamp = os.fstat(fp.fileno()).st_mtime
+                data = validate(json.load(fp))
+            gauges = [(k,v['used'],v.get('resets_at')) for k,v in data.get('limits',{}).items()]
+            if 'context' in data:
+                gauges.append(('ctx',data['context'],None))
+            tokens = data.get('today',{})
+            if dt.date.fromtimestamp(stamp) != dt.date.today():
+                tokens = {}
+            yield path.stem,141,stamp,gauges,tokens,None
+        except (OSError,ValueError,RecursionError,OverflowError):
+            yield path.stem,203,None,[],{},None
+
+def cards(reader):
+    for i,s in enumerate(reader.update()):
+        if i in reader.hidden:
+            continue
+        events = reader.events[i].values()
+        tokens = {key:sum(e[j] for e in events) for j,key in enumerate(('input','output','cached'))}
+        gauges = [(key,*s.get(key,(None,None))) for key in ('5h','7d')]
+        gauges.append(('ctx',s.get('ctx'),None))
+        yield ('CODEX','CLAUDE')[i],(81,215)[i],s.get('time'),gauges,tokens,events
+    yield from custom_cards()
+
 class Reader:
     def __init__(self):
         self.day = None
+        self.offset = 0
+        hidden = os.getenv('REX_METER_HIDE','').lower().split(',')
+        self.hidden = {i for i,key in enumerate(('codex','claude')) if key in hidden}
 
     def update(self):
         day = dt.date.today()
@@ -37,6 +122,7 @@ class Reader:
             self.day, self.positions, self.events, self.codex = day, {}, [{},{}], {}
             self.start = dt.datetime.combine(day,dt.time()).timestamp()
         for i, folder in enumerate(['.codex/sessions','.claude/projects']):
+            if i in self.hidden: continue
             for path in (home/folder).rglob('*.jsonl'):
                 try:
                     st = path.stat()
@@ -121,30 +207,30 @@ def view(reader,width,height,color=True):
         rows.append(' '+(f'\033[38;5;{c}m{txt}\033[0m' if color else txt))
     row('REX  /  USAGE',time.strftime('%H:%M'),255)
     row('─'*w,c=240)
-    for i,(name,hue) in enumerate([('CODEX',81),('CLAUDE',215)]):
-        s = snapshots[i]
-        age = duration(now-s['time'])+' ago' if 'time' in s else 'waiting'
+    for name,hue,stamp,gauges,tokens,events in cards(reader):
+        age = duration(now-stamp)+' ago' if stamp else 'waiting'
         row(name,age,hue)
-        for k in ['5h','7d','ctx']:
-            pct,end = (s.get('ctx'),None) if k=='ctx' else s.get(k,(None,None))
+        if events is None and not stamp:
+            row('Invalid JSON data',c=203)
+        for k,pct,end in gauges:
             if end and end<=now: pct=None
             if pct is None:
                 row(k,'—',244)
                 continue
-            n = w-10
+            n = w-6-max(4,len(k)+1)
             used = round(n*min(100,max(0,pct))/100)
-            row(k.ljust(4)+'━'*used+'─'*(n-used),f'{pct:.0f}%',203 if pct>=90 else 220 if pct>=75 else 79)
+            bar = '━'*used+'─'*(n-used) if n>=3 else ''
+            row(k.ljust(4)+(' ' if len(k)>=4 else '')+bar,f'{pct:.0f}%',203 if pct>=90 else 220 if pct>=75 else 79)
             if end and height>=21: row('    resets in',duration(end-now),246)
-        if i and '5h' not in s and height>=24:
+        if name=='CLAUDE' and gauges[0][1] is None and height>=24:
             row('Awaiting Claude limits',c=215)
-        events = reader.events[i].values()
-        if height>=26:
+        if tokens and (height>=26 or 'input' not in tokens or 'output' not in tokens):
             row('Today · tokens',c=246)
-            for j,label in enumerate(['Input','Output','Cached in']):
-                row(label,count(sum(e[j] for e in events)))
-        else:
-            row('In / out', '/'.join(count(sum(e[j] for e in events)) for j in range(2)))
-        if height>=31:
+            for key,label in [('input','Input'),('output','Output'),('cached','Cached in')]:
+                if key in tokens: row(label,count(tokens[key]))
+        elif tokens:
+            row('In / out', '/'.join(count(tokens[key]) for key in ('input','output')))
+        if height>=31 and events is not None:
             bins = [0]*w
             for a,b,_,t in events:
                 j = int((now-t)/3600)
@@ -152,8 +238,15 @@ def view(reader,width,height,color=True):
             row('Hourly · today',c=246)
             row(''.join('▁▂▃▄▅▆▇█'[round(7*x/max(1,max(bins)))] if x else '·' for x in bins),c=hue)
         row('─'*w,c=240)
-    row('Used %','q quit',245)
-    return '\n'.join(rows[:height])
+    if color and len(rows)>=height:
+        size = max(1,height-3)
+        reader.offset = max(0,min(reader.offset,len(rows)-2-size))
+        rows = rows[:2]+rows[2+reader.offset:2+reader.offset+size]
+        row('j/k scroll','q quit',245)
+    else:
+        reader.offset = 0
+        row('Used %','q quit' if color else '',245)
+    return '\n'.join(rows)
 
 def live():
     r = Reader()
@@ -163,7 +256,11 @@ def live():
         print('\033[?1049h\033[?25lReading local usage…',end='',flush=True)
         while True:
             print('\033[H\033[2J'+view(r,*shutil.get_terminal_size()),end='',flush=True)
-            if select.select([0],[],[],4)[0] and os.read(0,1) in (b'q',b'Q',b'\x1b',b''): break
+            if not select.select([0],[],[],4)[0]: continue
+            key = os.read(0,1)
+            if key == b'j': r.offset += 4
+            if key == b'k': r.offset -= 4
+            if key in (b'q',b'Q',b'\x1b',b''): break
     except KeyboardInterrupt: pass
     finally:
         termios.tcsetattr(0,termios.TCSADRAIN,old)
@@ -171,10 +268,16 @@ def live():
 
 if __name__=='__main__':
     args=sys.argv[1:]
-    if args==['hook']: hook(json.load(sys.stdin))
+    if args[:1]==['report'] and len(args)==2: report(args[1])
+    elif args[:1]==['forget'] and len(args)==2:
+        if not valid_name(args[1]): sys.exit('Invalid custom agent name')
+        (agents/(args[1]+'.json')).unlink(missing_ok=True)
+    elif args==['hook']: hook(json.load(sys.stdin))
     elif args==['live']: live()
     elif args==['once']: print(view(Reader(),36,36,False))
     else:
         anchor = ['-s',args[0]] if args else ['-b',os.environ['REX_BLOCK']] if os.getenv('REX_BLOCK') else []
         if not anchor: sys.exit('Run inside Rex or specify a session name.')
+        if 'REX_METER_HIDE' in os.environ:
+            anchor.extend(['--env','REX_METER_HIDE'])
         sys.exit(subprocess.call([rex,'split',*anchor,'--ratio','28','--focus=false','--label','Usage','--shell=none','--',script,'live']))

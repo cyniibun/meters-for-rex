@@ -1,22 +1,26 @@
-import json,os,shlex,shutil,sys,tempfile
+import hashlib,json,os,shlex,shutil,sys,tempfile
 from pathlib import Path
 target=Path.home()/'.local/bin/rex-meter'
 src=Path(__file__).with_name('rex-meter')
 config=Path.home()/'.claude/settings.json'
-original=config.read_bytes()
+original=config.read_bytes() if config.exists() else b'{}'
 settings=json.loads(original)
 hook={'type':'command','command':shlex.quote(str(target))+' hook'}
 remove=sys.argv[1:]==['remove']
 if target.exists() and target.read_bytes()!=src.read_bytes():
-    sys.exit('Different rex-meter already installed')
+    if remove or hashlib.sha256(target.read_bytes()).hexdigest()!='3cb12540e14ef9feb3d7d29863f4ba3b790341841082d905263bf37cdee9ca4a':
+        sys.exit('Different rex-meter already installed')
 if remove:
     if settings.get('statusLine')==hook: del settings['statusLine']
 else:
-    if 'statusLine' in settings and settings['statusLine']!=hook: sys.exit('Existing Claude status line preserved')
+
     target.parent.mkdir(parents=True,exist_ok=True)
     shutil.copyfile(src,target)
     target.chmod(0o700)
-    settings['statusLine']=hook
+    if config.exists() and '--no-hook' not in sys.argv:
+        settings.setdefault('statusLine',hook)
+    if settings.get('statusLine')!=hook:
+        print('Skipping Claude status line')
 if settings!=json.loads(original):
     backup=config.with_name('settings.json.before-rex-meter')
     if not backup.exists():
