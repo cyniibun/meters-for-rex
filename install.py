@@ -8,7 +8,7 @@ settings=json.loads(original)
 hook={'type':'command','command':shlex.quote(str(target))+' hook'}
 remove=sys.argv[1:]==['remove']
 if target.exists() and target.read_bytes()!=src.read_bytes():
-    if remove or hashlib.sha256(target.read_bytes()).hexdigest() not in ('bd7949aac8f5fb83354971afad6fb40cdc54bb646ed412cb229ea0a3d51b5fca','3cb12540e14ef9feb3d7d29863f4ba3b790341841082d905263bf37cdee9ca4a'):
+    if remove or hashlib.sha256(target.read_bytes()).hexdigest() not in ('677bafbce49b2809a1055b904ebe0a686df4bce051fb7426f28813af3bb38320','bd7949aac8f5fb83354971afad6fb40cdc54bb646ed412cb229ea0a3d51b5fca','3cb12540e14ef9feb3d7d29863f4ba3b790341841082d905263bf37cdee9ca4a'):
         sys.exit('Different rex-meter already installed')
 if remove:
     if settings.get('statusLine')==hook: del settings['statusLine']

@@ -150,7 +150,7 @@ def report(name):
         with tempfile.NamedTemporaryFile('w',dir=agents,delete=False) as fp:
             json.dump(data,fp)
         os.replace(fp.name,path)
-    except (ValueError,OSError,RecursionError) as exc:
+    except (ValueError,OSError,RecursionError,subprocess.CalledProcessError) as exc:
         sys.exit(str(exc))
 
 def custom_cards():
@@ -282,14 +282,106 @@ def count(n):
         if n>=size: return f'{n/size:.2f}{suffix}'
     return str(n)
 
+theme_path = home/'.config/rex-meter/theme.json'
+roles = {255:'title',252:'text',240:'divider',246:'muted',244:'muted',245:'muted',
+         81:'codex',215:'claude',111:'gemini',114:'opencode',141:'custom',
+         79:'normal',220:'warning',203:'critical'}
+presets = {
+    'default': {},
+    'dusk': dict(title='#F2E7FF',text='#DAD8F6',divider='#635B82',muted='#ACA5CB',
+                 codex='#AE9CFF',claude='#FFABCA',gemini='#84CFFF',opencode='#FDB99B',
+                 custom='#E3ABFF',normal='#83E6D1',warning='#FFCF82',critical='#FF779A'),
+    'ocean': dict(title='#DBF9FF',text='#CAE4EE',divider='#396677',muted='#88B2C4',
+                  codex='#59CEFF',claude='#FFBD95',gemini='#85ABFF',opencode='#63DFC7',
+                  custom='#B6DBFF',normal='#42E4BF',warning='#FFD166',critical='#FF707D'),
+    'paper': dict(title='#171B2C',text='#30354B',divider='#939AAF',muted='#545F75',
+                  codex='#164DB1',claude='#903620',gemini='#6541A3',opencode='#22615A',
+                  custom='#913464',normal='#10634F',warning='#985000',critical='#B51C36')
+}
+
+def check_palette(data):
+    if not isinstance(data,dict) or set(data)-set(roles.values()):
+        raise ValueError('Expected a JSON object with known color names')
+    if any(not isinstance(v,str) or not re.fullmatch('#[a-fA-F0-9]{6}',v) for v in data.values()):
+        raise ValueError('Use six-digit hex colors such as "#AABBCC"')
+    return data
+
+def load_theme(path):
+    with path.open('rb') as fp:
+        raw = fp.read(8193)
+    if len(raw)>8192:
+        raise ValueError('Theme exceeds 8 KiB')
+    return check_palette(json.loads(raw))
+
+def current_theme():
+    try:
+        return load_theme(theme_path)
+    except (OSError,ValueError,RecursionError):
+        return {}
+
+def theme_name(palette):
+    return next((name for name,p in presets.items() if p==palette),'custom')
+
+def save_theme(palette):
+    check_palette(palette)
+    theme_path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+    with tempfile.NamedTemporaryFile('w',dir=theme_path.parent,delete=False) as fp:
+        json.dump(palette,fp,indent=2)
+        fp.write('\n')
+    os.replace(fp.name,theme_path)
+
+def foreground(code,palette):
+    value = palette.get(roles[code])
+    if value:
+        return '\033[38;2;%d;%d;%dm' % tuple(bytes.fromhex(value[1:]))
+    return f'\033[38;5;{code}m'
+
+def theme_command(args):
+    try:
+        palette = current_theme()
+        if not args or args==['list']:
+            print('Active:',theme_name(palette))
+            for name,p in presets.items():
+                print(name.ljust(10)+''.join(foreground(k,p)+'━━ ' for k in (81,215,111,114,141,79,220,203))+'\033[0m')
+            print('Colors:',', '.join(dict.fromkeys(roles.values())))
+            print('rex-meter theme PRESET | set COLOR "#RRGGBB" | export FILE | import FILE | copy | paste')
+            return
+        if len(args)==1 and args[0] in presets:
+            palette = presets[args[0]]
+        elif len(args)==3 and args[0]=='set':
+            palette[args[1]]=args[2]
+        elif args==['copy']:
+            subprocess.run(['/usr/bin/pbcopy'],input=json.dumps(palette),text=True,check=True)
+            print('Copied theme JSON')
+            return
+        elif args==['paste']:
+            raw = subprocess.check_output(['/usr/bin/pbpaste'])
+            if len(raw)>8192:
+                raise ValueError('Theme exceeds 8 KiB')
+            palette = check_palette(json.loads(raw))
+        elif len(args)==2 and args[0]=='import':
+            palette = load_theme(pathlib.Path(args[1]).expanduser())
+        elif len(args)==2 and args[0]=='export':
+            with pathlib.Path(args[1]).expanduser().open('x') as fp:
+                json.dump(palette,fp,indent=2)
+                fp.write('\n')
+            print('Exported',args[1])
+            return
+        else:
+            sys.exit('Run rex-meter theme to see presets and commands')
+        save_theme(palette)
+        print('Active:',theme_name(palette))
+    except (ValueError,OSError,RecursionError,subprocess.CalledProcessError) as exc:
+        sys.exit(str(exc))
+
 def view(reader,width,height,color=True):
-    snapshots = reader.update()
+    palette = current_theme() if color else {}
     now = time.time()
     w = max(16,min(42,width-3))
     rows = []
     def row(a='',b='',c=252):
         txt = a[:max(0,w-len(b))].ljust(max(0,w-len(b)))+b
-        rows.append(' '+(f'\033[38;5;{c}m{txt}\033[0m' if color else txt))
+        rows.append(' '+(foreground(c,palette)+txt+'\033[0m' if color else txt))
     row('REX  /  USAGE',time.strftime('%H:%M'),255)
     row('─'*w,c=240)
     for name,hue,stamp,gauges,tokens,events in cards(reader):
@@ -327,14 +419,16 @@ def view(reader,width,height,color=True):
         row('─'*w,c=240)
     if len(rows)==2:
         row('No agents detected',c=215)
+    label = theme_name(palette)
+    footer = (label if label=='custom' else 't '+label)+'  q quit' if w>=27 else 'q quit'
     if color and len(rows)>=height:
         size = max(1,height-3)
         reader.offset = max(0,min(reader.offset,len(rows)-2-size))
         rows = rows[:2]+rows[2+reader.offset:2+reader.offset+size]
-        row('j/k scroll','q quit',245)
+        row('j/k scroll',footer,245)
     else:
         reader.offset = 0
-        row('Used %','q quit' if color else '',245)
+        row('Used %',footer if color else '',245)
     return '\n'.join(rows)
 
 def live():
@@ -347,6 +441,14 @@ def live():
             print('\033[H\033[2J'+view(r,*shutil.get_terminal_size()),end='',flush=True)
             if not select.select([0],[],[],4)[0]: continue
             key = os.read(0,1)
+            if key == b't':
+                names = list(presets)
+                active = theme_name(current_theme())
+                if active in names:
+                    try:
+                        save_theme(presets[names[(names.index(active)+1)%len(names)]])
+                    except OSError:
+                        pass
             if key == b'j': r.offset += 4
             if key == b'k': r.offset -= 4
             if key in (b'q',b'Q',b'\x1b',b''): break
@@ -357,7 +459,8 @@ def live():
 
 if __name__=='__main__':
     args=sys.argv[1:]
-    if args==['detect']:
+    if args[:1]==['theme']: theme_command(args[1:])
+    elif args==['detect']:
         active = detect()
         for key,path in sources.items():
             status = 'ready' if path.exists() else 'waiting for data'

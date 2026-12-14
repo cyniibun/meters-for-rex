@@ -27,6 +27,39 @@ class MeterTests(unittest.TestCase):
         return subprocess.run([sys.executable, root/'rex-meter', *args], input=data,
                               capture_output=True, text=True, check=check)
 
+    def test_theme_roundtrip_and_refresh(self):
+        self.cli('report','Demo',data=sample)
+        reader = self.api['Reader']()
+        def draw(): return self.api['view'](reader,36,36)
+        self.assertIn('t default',draw())
+        self.cli('theme','ocean')
+        self.assertIn('t ocean',draw())
+        self.cli('theme','set','normal','#0102FF')
+        self.assertIn('\033[38;2;1;2;255m',draw())
+        path = self.home/'shared.json'
+        self.cli('theme','export',path)
+        self.assertNotEqual(self.cli('theme','export',path,check=False).returncode,0)
+        self.cli('theme','default')
+        self.assertNotIn('\033[38;2;',draw())
+        self.cli('theme','import',path)
+        self.assertIn('\033[38;2;1;2;255m',draw())
+        self.assertNotIn('\033',self.cli('once').stdout)
+
+    def test_theme_validation_and_clipboard(self):
+        self.api['save_theme']({'title':'#ABCDEF'})
+        cmd = self.api['theme_command']
+        with patch('subprocess.run') as copy:
+            cmd(['copy'])
+            raw = copy.call_args.kwargs['input']
+        self.api['save_theme']({})
+        with patch('subprocess.check_output',return_value=raw.encode()):
+            cmd(['paste'])
+        for bad in ({'title':'\033[2J'},{'run':'#123456'},['invalid']):
+            path = self.home/'theme.json'
+            path.write_text(json.dumps(bad))
+            self.assertNotEqual(self.cli('theme','import',path,check=False).returncode,0)
+            self.assertEqual(self.api['current_theme'](),{'title':'#ABCDEF'})
+
     def test_path_detection_and_setup(self):
         self.assertIn('No agents detected',self.cli('once').stdout)
         for key in ('codex','claude','opencode','gemini'):

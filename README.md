@@ -2,7 +2,7 @@
 
 Track AI agent usage in a [Rex](https://www.superlogical.com/rex/docs) sidebar on macOS. Meters automatically detects supported agents and shows token counts, context usage and reset times when available. You can also add custom agents with a local JSON file.
 
-[Install](#install) · [Supported agents](#supported-agents) · [Open the sidebar](#open-the-sidebar) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
+[Install](#install) · [Supported agents](#supported-agents) · [Open the sidebar](#open-the-sidebar) · [Themes](#themes) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
 
 ```text
  REX  /  USAGE               14:20
@@ -97,6 +97,34 @@ rex-meter "My Project"
 ### Close and reopen
 
 Click inside the sidebar or live dashboard and press **q**. To reopen the sidebar, run `rex-meter` again from a Rex shell prompt.
+
+## Themes
+
+Press **t** in a focused sidebar to cycle through the built-in palettes. **Default** keeps your terminal's indexed colors. **Dusk** and **Ocean** suit dark backgrounds, and **Paper** suits light ones. Your terminal controls the background.
+
+Run these commands at a shell prompt. Other open sidebars pick up changes on their next refresh.
+
+```sh
+rex-meter theme                       # Show swatches and available colors
+rex-meter theme ocean                 # Apply a preset
+rex-meter theme set normal '#66FFCC'  # Change the low-usage gauge
+rex-meter theme set title '#DAB6FF'   # Change the heading
+```
+
+Use quoted six-digit hex colors. Choose from `title`, `text`, `divider`, `muted`, `normal`, `warning`, `critical`, `codex`, `claude`, `gemini`, `opencode` and `custom` (the shared color for additional agents). The thresholds stay at 75% and 90%.
+
+### Share a theme
+
+Run `rex-meter theme copy` and paste the result into a message. The recipient copies just the JSON and runs `rex-meter theme paste`. Only color settings are shared. Clipboard commands use macOS's local clipboard.
+
+For a file, send the JSON created by the first command. The recipient runs the second.
+
+```sh
+rex-meter theme export my-theme.json
+rex-meter theme import my-theme.json
+```
+
+Importing, pasting or selecting a preset replaces the active palette at `~/.config/rex-meter/theme.json`. Export first to keep a custom palette. **t** is disabled while a custom palette is active to avoid accidental changes. Run `rex-meter theme default` to reset. Unspecified colors use terminal defaults. The `once` command stays plain text.
 
 ## Add an agent
 
