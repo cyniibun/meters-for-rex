@@ -2,6 +2,8 @@
 
 A small terminal sidebar for [Rex](https://www.superlogical.com/rex/docs) on macOS. See Codex and Claude Code usage side by side with your work.
 
+[Install](#install) · [Open the sidebar](#open-the-sidebar) · [Uninstall](#uninstall)
+
 ```text
  REX  /  USAGE               14:20
  ─────────────────────────────────
@@ -40,18 +42,40 @@ The installer copies the executable to ~/.local/bin, backs up Claude's settings 
 
 For Codex only, or to keep an existing Claude status line, skip install.py and run `./rex-meter` from the cloned directory. Claude token counts still work when local logs exist, but its limits require the status line.
 
-## Use
+## Open the sidebar
 
-Run `~/.local/bin/rex-meter` in Rex to open a right-hand split. If ~/.local/bin is on your PATH, use these shortcuts.
+After installation, open a new or existing Rex session. At the **shell prompt** in the pane you want to work beside, run the following command. If Codex or Claude Code is already running there, use a separate shell pane in that session.
 
-| Command | Action |
+```sh
+rex-meter
+```
+
+The sidebar opens on the right and keeps your original pane focused. Run the command once in each session where you want a sidebar. No need to reinstall or return to the cloned directory.
+
+If you see `command not found`, use the full path. This works even if `~/.local/bin` isn't on your PATH.
+
+```sh
+~/.local/bin/rex-meter
+```
+
+### Open in another session
+
+Run `rex session ls` to see your sessions. Replace `My Project` with an existing session label, keeping the quotes for names with spaces.
+
+```sh
+rex-meter "My Project"
+```
+
+### Other ways to view usage
+
+| Command | What it does |
 | --- | --- |
-| `rex-meter` | Open beside the current pane |
-| `rex-meter "My Session"` | Open in a named Rex session |
-| `rex-meter live` | Run in the current terminal |
-| `rex-meter once` | Print one snapshot |
+| `rex-meter live` | Show the updating dashboard in the current terminal without opening a split |
+| `rex-meter once` | Print one snapshot and return to the shell |
 
-Focus the sidebar and press **q** to close it.
+### Close and reopen
+
+Click inside the sidebar or live dashboard and press **q**. To reopen the sidebar, run `rex-meter` again from a Rex shell prompt.
 
 ## What the numbers mean
 
