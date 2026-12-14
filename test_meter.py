@@ -27,6 +27,18 @@ class MeterTests(unittest.TestCase):
         return subprocess.run([sys.executable, root/'rex-meter', *args], input=data,
                               capture_output=True, text=True, check=check)
 
+    def test_theme_picker(self):
+        choose = self.api['choose']
+        menu = choose(self.api['picker'](),b'2')
+        preview = self.api['view'](self.api['Reader'](),36,20,menu=menu)
+        self.assertIn('› 2  cyn-pink',preview)
+        self.assertIn('\033[48;2;0;0;0m',preview)
+        self.assertIsNone(choose(menu,b'\x1b'))
+        self.assertEqual(self.api['current_theme'](),{})
+        self.assertIsNone(choose(menu,b'\r'))
+        self.assertEqual(self.api['picker']()[1],1)
+        self.assertEqual(choose(menu,b'k')[1],0)
+
     def test_theme_roundtrip_and_refresh(self):
         self.cli('report','Demo',data=sample)
         reader = self.api['Reader']()
@@ -34,6 +46,8 @@ class MeterTests(unittest.TestCase):
         self.assertIn('t default',draw())
         self.cli('theme','ocean')
         self.assertIn('t ocean',draw())
+        self.cli('theme','set','background','#000000')
+        self.assertEqual(draw().count('\033[48;2;0;0;0m'),36)
         self.cli('theme','set','normal','#0102FF')
         self.assertIn('\033[38;2;1;2;255m',draw())
         path = self.home/'shared.json'

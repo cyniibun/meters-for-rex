@@ -2,7 +2,7 @@
 
 Track AI agent usage in a [Rex](https://www.superlogical.com/rex/docs) sidebar on macOS. Meters automatically detects supported agents and shows token counts, context usage and reset times when available. You can also add custom agents with a local JSON file.
 
-[Install](#install) · [Supported agents](#supported-agents) · [Open the sidebar](#open-the-sidebar) · [Themes](#themes) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
+[Install](#install) · [Supported agents](#supported-agents) · [Open the sidebar](#open-the-sidebar) · [Keyboard shortcuts](#keyboard-shortcuts) · [Themes](#themes) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
 
 ```text
  REX  /  USAGE               14:20
@@ -29,7 +29,7 @@ Track AI agent usage in a [Rex](https://www.superlogical.com/rex/docs) sidebar o
  OPENCODE                   8m ago
  In / out                 410k/12k
  ─────────────────────────────────
- Used %                     q quit
+ Used %          t default  q quit
 ```
 
 Example values. Bars show **percent used**. They turn yellow at 75% and red at 90%. Taller panes show cached input and hourly token activity.
@@ -98,9 +98,35 @@ rex-meter "My Project"
 
 Click inside the sidebar or live dashboard and press **q**. To reopen the sidebar, run `rex-meter` again from a Rex shell prompt.
 
+## Keyboard shortcuts
+
+Click inside the sidebar or live dashboard to focus it. To try **Cyn Pink**, press **t**, then **2**, then **Enter**.
+
+| Key | Dashboard | Theme picker |
+| --- | --- | --- |
+| `t` or `T` | Open the picker | — |
+| `↑` or `k` | Scroll up | Preview the previous theme |
+| `↓` or `j` | Scroll down | Preview the next theme |
+| `1`–`5` | — | Preview a built-in theme by number |
+| `6` | — | Preview your current custom palette, if present |
+| `Enter` | — | Save the selection and return to the dashboard |
+| `Esc` or `q` | Quit the dashboard | Cancel without saving |
+
+Previewing changes only the picker. Saving applies the theme to all open meter panes on their next refresh and keeps it across restarts. If **t** still cycles colors, [upgrade](#install) and reopen the sidebar.
+
 ## Themes
 
-Press **t** in a focused sidebar to cycle through the built-in palettes. **Default** keeps your terminal's indexed colors. **Dusk** and **Ocean** suit dark backgrounds, and **Paper** suits light ones. Your terminal controls the background.
+| Picker key | Theme | Appearance | Shell command |
+| --- | --- | --- | --- |
+| `1` | Default | Terminal palette | `rex-meter theme default` |
+| `2` | Cyn Pink | Hot pink on black | `rex-meter theme cyn-pink` |
+| `3` | Dusk | Lavender and rose for dark terminals | `rex-meter theme dusk` |
+| `4` | Ocean | Blue and teal for dark terminals | `rex-meter theme ocean` |
+| `5` | Paper | Dark accents for light terminals | `rex-meter theme paper` |
+
+Only Cyn Pink sets its own background. The other presets inherit your terminal background. Run `rex-meter theme set background '#000000'` to give just the sidebar a black background.
+
+### Customize colors
 
 Run these commands at a shell prompt. Other open sidebars pick up changes on their next refresh.
 
@@ -111,7 +137,7 @@ rex-meter theme set normal '#66FFCC'  # Change the low-usage gauge
 rex-meter theme set title '#DAB6FF'   # Change the heading
 ```
 
-Use quoted six-digit hex colors. Choose from `title`, `text`, `divider`, `muted`, `normal`, `warning`, `critical`, `codex`, `claude`, `gemini`, `opencode` and `custom` (the shared color for additional agents). The thresholds stay at 75% and 90%.
+Use quoted six-digit hex colors. Choose from `background`, `title`, `text`, `divider`, `muted`, `normal`, `warning`, `critical`, `codex`, `claude`, `gemini`, `opencode` and `custom` (the shared color for additional agents). The thresholds stay at 75% and 90%.
 
 ### Share a theme
 
@@ -124,7 +150,7 @@ rex-meter theme export my-theme.json
 rex-meter theme import my-theme.json
 ```
 
-Importing, pasting or selecting a preset replaces the active palette at `~/.config/rex-meter/theme.json`. Export first to keep a custom palette. **t** is disabled while a custom palette is active to avoid accidental changes. Run `rex-meter theme default` to reset. Unspecified colors use terminal defaults. The `once` command stays plain text.
+Importing, pasting or selecting a preset replaces the active palette at `~/.config/rex-meter/theme.json`. Export first to keep a custom palette. The picker includes your active custom palette until you replace it. Run `rex-meter theme default` to reset. Unspecified colors use terminal defaults. The `once` command stays plain text.
 
 ## Add an agent
 
@@ -158,7 +184,7 @@ Supply at least one field. Agent names can be up to 32 characters and limit labe
 
 Only send metrics. The sidebar reads JSON as data and never runs code from the agents directory. Use `rex-meter forget "My Agent"` to delete its snapshot. Stop any external updater first.
 
-Press **j** to scroll down and **k** to scroll up when the list exceeds the pane. A custom snapshot named Gemini or OpenCode takes precedence over its automatic reader. To show only custom agents, launch with `REX_METER_HIDE=codex,claude,gemini,opencode rex-meter`. To hide one built-in, give just its lowercase name.
+A custom snapshot named Gemini or OpenCode takes precedence over its automatic reader. To show only custom agents, launch with `REX_METER_HIDE=codex,claude,gemini,opencode rex-meter`. To hide one built-in, give just its lowercase name.
 
 ## What the numbers mean
 

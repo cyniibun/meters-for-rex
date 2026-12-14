@@ -288,6 +288,21 @@ roles = {255:'title',252:'text',240:'divider',246:'muted',244:'muted',245:'muted
          79:'normal',220:'warning',203:'critical'}
 presets = {
     'default': {},
+    'cyn-pink': {
+        "background": "#000000",
+        "title": "#FF50EE",
+        "text": "#FFC5EB",
+        "divider": "#DB0992",
+        "muted": "#C87CD2",
+        "codex": "#FF8ADE",
+        "claude": "#FFA5F6",
+        "gemini": "#FFB8EB",
+        "opencode": "#FFADE8",
+        "custom": "#FCBCFF",
+        "normal": "#FF8ADE",
+        "warning": "#FF50EE",
+        "critical": "#FFFFFF"
+    },
     'dusk': dict(title='#F2E7FF',text='#DAD8F6',divider='#635B82',muted='#ACA5CB',
                  codex='#AE9CFF',claude='#FFABCA',gemini='#84CFFF',opencode='#FDB99B',
                  custom='#E3ABFF',normal='#83E6D1',warning='#FFCF82',critical='#FF779A'),
@@ -300,7 +315,7 @@ presets = {
 }
 
 def check_palette(data):
-    if not isinstance(data,dict) or set(data)-set(roles.values()):
+    if not isinstance(data,dict) or set(data)-set(roles.values())-{'background'}:
         raise ValueError('Expected a JSON object with known color names')
     if any(not isinstance(v,str) or not re.fullmatch('#[a-fA-F0-9]{6}',v) for v in data.values()):
         raise ValueError('Use six-digit hex colors such as "#AABBCC"')
@@ -343,7 +358,7 @@ def theme_command(args):
             print('Active:',theme_name(palette))
             for name,p in presets.items():
                 print(name.ljust(10)+''.join(foreground(k,p)+'━━ ' for k in (81,215,111,114,141,79,220,203))+'\033[0m')
-            print('Colors:',', '.join(dict.fromkeys(roles.values())))
+            print('Colors: background,',', '.join(dict.fromkeys(roles.values())))
             print('rex-meter theme PRESET | set COLOR "#RRGGBB" | export FILE | import FILE | copy | paste')
             return
         if len(args)==1 and args[0] in presets:
@@ -374,81 +389,137 @@ def theme_command(args):
     except (ValueError,OSError,RecursionError,subprocess.CalledProcessError) as exc:
         sys.exit(str(exc))
 
-def view(reader,width,height,color=True):
+def picker():
+    choices = dict(presets)
+    active = current_theme()
+    name = theme_name(active)
+    if name == 'custom':
+        choices[name] = active
+    return choices,list(choices).index(name)
+
+def read_key():
+    key = os.read(0,1)
+    if key == b'\x1b' and select.select([0],[],[],0.08)[0]:
+        prefix = os.read(0,1)
+        if prefix in (b'[',b'O') and select.select([0],[],[],0.08)[0]:
+            return {b'A':b'k',b'B':b'j'}.get(os.read(0,1),b'?')
+        return b'?'
+    return key
+
+def choose(menu,key):
+    choices,index = menu
+    names = list(choices)
+    if key in (b'q',b'Q',b'\x1b'):
+        return None
+    if key in (b'\r',b'\n'):
+        save_theme(choices[names[index]])
+        return None
+    if key in (b'j',b'k'):
+        index = (index + (1 if key==b'j' else -1)) % len(names)
+    elif key.isdigit() and 1<=int(key)<=len(names):
+        index = int(key)-1
+    return choices,index
+
+def view(reader,width,height,color=True,menu=None):
     palette = current_theme() if color else {}
+    if menu:
+        choices,index = menu
+        palette = list(choices.values())[index]
     now = time.time()
     w = max(16,min(42,width-3))
+    bg = ''
+    if 'background' in palette:
+        bg = '\033[48;2;%d;%d;%dm' % tuple(bytes.fromhex(palette['background'][1:]))
     rows = []
     def row(a='',b='',c=252):
         txt = a[:max(0,w-len(b))].ljust(max(0,w-len(b)))+b
-        rows.append(' '+(foreground(c,palette)+txt+'\033[0m' if color else txt))
-    row('REX  /  USAGE',time.strftime('%H:%M'),255)
-    row('─'*w,c=240)
-    for name,hue,stamp,gauges,tokens,events in cards(reader):
-        age = duration(now-stamp)+' ago' if stamp else 'waiting'
-        row(name,age,hue)
-        if events is None and not stamp:
-            row('Database unavailable' if hue==114 else 'Invalid JSON data',c=203)
-        elif not gauges and not tokens:
-            row('No usage today',c=246)
-        for k,pct,end in gauges:
-            if end and end<=now: pct=None
-            if pct is None:
-                row(k,'—',244)
-                continue
-            n = w-6-max(4,len(k)+1)
-            used = round(n*min(100,max(0,pct))/100)
-            bar = '━'*used+'─'*(n-used) if n>=3 else ''
-            row(k.ljust(4)+(' ' if len(k)>=4 else '')+bar,f'{pct:.0f}%',203 if pct>=90 else 220 if pct>=75 else 79)
-            if end and height>=21: row('    resets in',duration(end-now),246)
-        if name=='CLAUDE' and gauges[0][1] is None and height>=24:
-            row('Awaiting Claude limits',c=215)
-        if tokens and (height>=26 or 'input' not in tokens or 'output' not in tokens):
-            row('Today · tokens',c=246)
-            for key,label in [('input','Input'),('output','Output'),('cached','Cached in')]:
-                if key in tokens: row(label,count(tokens[key]))
-        elif tokens:
-            row('In / out', '/'.join(count(tokens[key]) for key in ('input','output')))
-        if height>=31 and events:
-            bins = [0]*w
-            for a,b,_,t in events:
-                j = int((now-t)/3600)
-                if 0<=j<w: bins[-1-j]+=a+b
-            row('Hourly · today',c=246)
-            row(''.join('▁▂▃▄▅▆▇█'[round(7*x/max(1,max(bins)))] if x else '·' for x in bins),c=hue)
-        row('─'*w,c=240)
-    if len(rows)==2:
-        row('No agents detected',c=215)
-    label = theme_name(palette)
-    footer = (label if label=='custom' else 't '+label)+'  q quit' if w>=27 else 'q quit'
-    if color and len(rows)>=height:
-        size = max(1,height-3)
-        reader.offset = max(0,min(reader.offset,len(rows)-2-size))
-        rows = rows[:2]+rows[2+reader.offset:2+reader.offset+size]
-        row('j/k scroll',footer,245)
+        if bg:
+            rows.append(bg+' '+foreground(c,palette)+txt+' '*max(0,width-w-2)+'\033[K\033[0m')
+        else:
+            rows.append(' '+(foreground(c,palette)+txt+'\033[0m' if color else txt))
+    if menu:
+        row('THEMES','Preview',255)
+        for i,name in enumerate(choices):
+            row(('› ' if i==index else '  ')+str(i+1)+'  '+name, '◆' if i==index else '', 81 if i==index else 252)
+        row('↑↓ or 1–'+str(len(choices)),c=246)
+        row('Enter save','Esc back',255)
+        if height>=14:
+            row('─'*w,c=240)
+            row('Usage preview',c=81)
+            for code,pct in ((79,42),(220,80),(203,95)):
+                used = round((w-6)*pct/100)
+                row('━'*used+'─'*(w-6-used),str(pct)+'%',code)
+        rows = rows[:height]
     else:
-        reader.offset = 0
-        row('Used %',footer if color else '',245)
+        row('REX  /  USAGE',time.strftime('%H:%M'),255)
+        row('─'*w,c=240)
+        for name,hue,stamp,gauges,tokens,events in cards(reader):
+            age = duration(now-stamp)+' ago' if stamp else 'waiting'
+            row(name,age,hue)
+            if events is None and not stamp:
+                row('Database unavailable' if hue==114 else 'Invalid JSON data',c=203)
+            elif not gauges and not tokens:
+                row('No usage today',c=246)
+            for k,pct,end in gauges:
+                if end and end<=now: pct=None
+                if pct is None:
+                    row(k,'—',244)
+                    continue
+                n = w-6-max(4,len(k)+1)
+                used = round(n*min(100,max(0,pct))/100)
+                bar = '━'*used+'─'*(n-used) if n>=3 else ''
+                row(k.ljust(4)+(' ' if len(k)>=4 else '')+bar,f'{pct:.0f}%',203 if pct>=90 else 220 if pct>=75 else 79)
+                if end and height>=21: row('    resets in',duration(end-now),246)
+            if name=='CLAUDE' and gauges[0][1] is None and height>=24:
+                row('Awaiting Claude limits',c=215)
+            if tokens and (height>=26 or 'input' not in tokens or 'output' not in tokens):
+                row('Today · tokens',c=246)
+                for key,label in [('input','Input'),('output','Output'),('cached','Cached in')]:
+                    if key in tokens: row(label,count(tokens[key]))
+            elif tokens:
+                row('In / out', '/'.join(count(tokens[key]) for key in ('input','output')))
+            if height>=31 and events:
+                bins = [0]*w
+                for a,b,_,t in events:
+                    j = int((now-t)/3600)
+                    if 0<=j<w: bins[-1-j]+=a+b
+                row('Hourly · today',c=246)
+                row(''.join('▁▂▃▄▅▆▇█'[round(7*x/max(1,max(bins)))] if x else '·' for x in bins),c=hue)
+            row('─'*w,c=240)
+        if len(rows)==2:
+            row('No agents detected',c=215)
+        label = theme_name(palette)
+        footer = 't '+label+'  q quit' if w>=27 else 't theme'
+        if color and len(rows)>=height:
+            size = max(1,height-3)
+            reader.offset = max(0,min(reader.offset,len(rows)-2-size))
+            rows = rows[:2]+rows[2+reader.offset:2+reader.offset+size]
+            row('j/k scroll',footer,245)
+        else:
+            reader.offset = 0
+            row('Used %',footer if color else '',245)
+    if bg:
+        rows.extend([bg+' '*max(0,width-1)+'\033[K\033[0m']*max(0,height-len(rows)))
     return '\n'.join(rows)
 
 def live():
     r = Reader()
+    menu = None
     old = termios.tcgetattr(0)
     try:
         tty.setcbreak(0)
         print('\033[?1049h\033[?25lReading local usage…',end='',flush=True)
         while True:
-            print('\033[H\033[2J'+view(r,*shutil.get_terminal_size()),end='',flush=True)
+            print('\033[H\033[2J'+view(r,*shutil.get_terminal_size(),menu=menu),end='',flush=True)
             if not select.select([0],[],[],4)[0]: continue
-            key = os.read(0,1)
-            if key == b't':
-                names = list(presets)
-                active = theme_name(current_theme())
-                if active in names:
-                    try:
-                        save_theme(presets[names[(names.index(active)+1)%len(names)]])
-                    except OSError:
-                        pass
+            key = read_key()
+            if not key: break
+            if menu:
+                menu = choose(menu,key)
+                continue
+            if key in (b't',b'T'):
+                menu = picker()
+                continue
             if key == b'j': r.offset += 4
             if key == b'k': r.offset -= 4
             if key in (b'q',b'Q',b'\x1b',b''): break
