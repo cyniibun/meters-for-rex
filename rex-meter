@@ -24,16 +24,22 @@ def observe(history,key,stamp,pct,end):
     if len(points)>1441: del points[:-1441]
 
 def forecast(points,now,weekly=False):
-    if not points: return
+    collecting = ('Collecting data', None)
+    if not points: return collecting
     last,pct,end = points[-1]
+    if end<=now: return collecting
+    if pct>=100: return 'Limit reached', None
+    if last<now-(3600 if weekly else 600) or last>now:
+        return 'Awaiting update', None
     span = 86400 if weekly else 3600
-    if pct>=100 or last<now-(3600 if weekly else 600) or last>now: return
     recent = [p for p in points if p[0]>=last-span]
-    if len(recent)<3: return
+    if len(recent)<3: return collecting
     first,base,_ = recent[0]
-    if last-first<(3600 if weekly else 300) or pct-base<2: return
+    if last-first<(3600 if weekly else 300) or pct-base<2: return collecting
     eta = last+(100-pct)*(last-first)/(pct-base)
-    if now<eta<end-60: return eta
+    if eta<=now: return 'Awaiting update', None
+    if eta>=end: return 'On track', None
+    return 'Est. runout', eta
 
 def eta_label(eta,now):
     when = dt.datetime.fromtimestamp(eta)
@@ -527,12 +533,14 @@ def view(reader,width,height,color=True,menu=None):
                 if end:
                     key = (name,k)
                     observe(reader.history,key,stamp,pct,end)
-                    eta = forecast(reader.history.get(key,[]),now,k=='7d')
-                    if pct>=100:
-                        row('Limit reached',c=203)
-                    elif eta and stamp and reader.history[key][-1][0]==stamp:
-                        row('Est. runout',eta_label(eta,now),220)
+                    points = reader.history.get(key,[])
+                    if points and points[-1][0]!=stamp: points = []
+                    status,eta = forecast(points,now,k=='7d')
+                    if eta is not None:
+                        row(status,eta_label(eta,now),220)
                         row('Before reset',duration(end-eta),220)
+                    else:
+                        row(status,c={'On track':79,'Limit reached':203}.get(status,246))
                     if height>=21: row('    resets in',duration(end-now),246)
             if name=='CLAUDE' and gauges[0][1] is None and height>=24:
                 row('Awaiting Claude limits',c=215)

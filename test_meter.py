@@ -31,16 +31,29 @@ class MeterTests(unittest.TestCase):
         predict = self.api['forecast']
         now = 100000
         points = [[now-600,60,now+3600],[now-300,65,now+3600],[now,70,now+3600]]
-        self.assertEqual(predict(points,now),now+1800)
-        self.assertIsNone(predict(points,now+601))
-        self.assertIsNone(predict(points[:2],now))
-        self.assertIsNone(predict([[t,p,now+1200] for t,p,e in points],now))
-        self.assertIsNone(predict(points,now,True))
+        self.assertEqual(predict(points,now),('Est. runout',now+1800))
+        self.assertEqual(predict(points,now+601),('Awaiting update',None))
+        self.assertEqual(predict(points[:2],now),('Collecting data',None))
+        self.assertEqual(predict([[t,p,now+1200] for t,p,e in points],now),('On track',None))
+        self.assertEqual(predict(points,now,True),('Collecting data',None))
         weekly = [[now-7200,65,now+90000],[now-3600,68,now+90000],[now,70,now+90000]]
-        self.assertEqual(predict(weekly,now,True),now+43200)
+        self.assertEqual(predict(weekly,now,True),('Est. runout',now+43200))
         history = {'5h':points}
         self.api['observe'](history,'5h',now+60,71,now+18000)
         self.assertEqual(len(history['5h']),1)
+
+    def test_claude_status_rows(self):
+        import time
+        now = time.time()
+        for seconds,pct in [(600,60),(300,65),(0,70)]:
+            with patch('time.time',return_value=now-seconds), patch('builtins.print'):
+                self.api['hook']({'rate_limits':{
+                    'five_hour':{'used_percentage':pct,'resets_at':int(now+1200)},
+                    'seven_day':{'used_percentage':81,'resets_at':int(now+90000)}}})
+        out = self.api['view'](self.api['Reader'](),36,36,False)
+        self.assertIn('On track',out)
+        self.assertIn('Collecting data',out)
+        self.assertNotIn('Est. runout',out)
 
     def test_claude_projection_survives_restart(self):
         import time

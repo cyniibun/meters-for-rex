@@ -192,7 +192,15 @@ Meters reads the local files listed under [Supported agents](#supported-agents).
 
 Meters uses changes in reported percentages, independent of token counts. It needs a reset time, three readings and at least two percentage points of growth in the same window. The five-hour forecast uses up to the last hour with at least five minutes of history. Weekly forecasts use up to 24 hours with at least one hour of history. A drop in usage or a new reset window starts a fresh estimate.
 
-Warnings appear only for projected runouts more than a minute before reset. Meters hides stale forecasts after 10 minutes for short limits or an hour for weekly limits. A missing warning can mean there is too little recent data. The estimate is local and can change with your workload.
+Each limit with a reset time has its own status. The estimate is local and can change with your workload.
+
+| Status | Meaning |
+| --- | --- |
+| Collecting data | There are too few readings, too little elapsed time or less than two percentage points of change. |
+| On track | At the current pace, the limit should reset before you run out. |
+| Est. runout | At the current pace, you will likely hit the limit before reset. |
+| Awaiting update | The estimate has passed or the last reading is older than 10 minutes for short limits or an hour for weekly limits. |
+| Limit reached | The latest reading reports 100% usage. |
 
 Codex readings come from local session history. Claude Code builds its history as the status line updates. Custom limits with reset timestamps build history while the sidebar runs.
 
