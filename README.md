@@ -1,0 +1,70 @@
+# Meters for Rex
+
+A small terminal sidebar for [Rex](https://www.superlogical.com/rex/docs) on macOS. See Codex and Claude Code usage side by side with your work.
+
+```text
+ REX  /  USAGE               14:20
+ ─────────────────────────────────
+ CODEX                     <1m ago
+ 5h  ━━━━━──────────────────   22%
+     resets in              2h 10m
+ 7d  ━━━━━━━━━━━────────────   48%
+     resets in               4d 3h
+ ctx ━━━────────────────────   13%
+ In / out               1.20M/32k
+ ─────────────────────────────────
+ CLAUDE                     2m ago
+ 5h  ━━━━━━━━━──────────────   39%
+     resets in              1h 12m
+ 7d  ━━━━━━━━━━━━━━━━━━─────   78%
+     resets in               2d 5h
+ ctx ━━━━━──────────────────   22%
+ In / out               2.40M/45k
+ ─────────────────────────────────
+ Used %                     q quit
+```
+
+Example values. Bars show **percent used**. They turn yellow at 75% and red at 90%. Taller panes show cached input and hourly token activity.
+
+## Install
+
+You'll need Rex in /Applications, Python 3.9+ at /usr/bin/python3 (available with the Xcode Command Line Tools), and Claude Code with an existing ~/.claude/settings.json for the installer. No pip packages required.
+
+```sh
+git clone https://github.com/cyniibun/meters-for-rex.git
+cd meters-for-rex
+/usr/bin/python3 install.py
+```
+
+The installer copies the executable to ~/.local/bin, backs up Claude's settings to ~/.claude/settings.json.before-rex-meter and adds a [Claude Code status line](https://code.claude.com/docs/en/statusline). It stops if you already have a different status line.
+
+For Codex only, or to keep an existing Claude status line, skip install.py and run `./rex-meter` from the cloned directory. Claude token counts still work when local logs exist, but its limits require the status line.
+
+## Use
+
+Run `~/.local/bin/rex-meter` in Rex to open a right-hand split. If ~/.local/bin is on your PATH, use these shortcuts.
+
+| Command | Action |
+| --- | --- |
+| `rex-meter` | Open beside the current pane |
+| `rex-meter "My Session"` | Open in a named Rex session |
+| `rex-meter live` | Run in the current terminal |
+| `rex-meter once` | Print one snapshot |
+
+Focus the sidebar and press **q** to close it.
+
+## What the numbers mean
+
+The sidebar checks local files every four seconds. Limits update when the provider reports them. A dash means unavailable or expired. If Claude limits are missing, start a new Claude Code session and send a message on a supported plan.
+
+- **5h / 7d** show the latest reported account usage and reset countdowns.
+- **ctx** reflects the most recently reported session for each tool on this Mac. Codex context is estimated from the latest request.
+- **In / out** estimates today's tokens across local sessions since local midnight. Input includes cached tokens. These counts can differ from billing.
+
+The script reads local session logs in ~/.codex/sessions and ~/.claude/projects. It saves only Claude percentages and timestamps in ~/Library/Caches/RexMeter/claude.json. It makes no external network requests.
+
+## Uninstall
+
+Close the sidebar and run `/usr/bin/python3 install.py remove` from the original checkout. This removes the matching executable and status line, leaving the settings backup and cache in place.
+
+[MIT license](LICENSE)

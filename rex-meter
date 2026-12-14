@@ -1,0 +1,180 @@
+#!/usr/bin/python3
+"""Local usage sidebar for Rex."""
+import datetime as dt
+import json, os, pathlib, select, shutil, subprocess, sys, tempfile, time, termios, tty
+
+home = pathlib.Path.home()
+cache = home/'Library/Caches/RexMeter/claude.json'
+rex = '/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex'
+script = str(pathlib.Path(__file__).resolve())
+
+def hook(data):
+    limits = data.get('rate_limits') or {}
+    out = {'time': time.time(), 'ctx': (data.get('context_window') or {}).get('used_percentage')}
+    label = ['Claude']
+    for key, short in [('five_hour','5h'), ('seven_day','7d')]:
+        entry = limits.get(key) or {}
+        pct = entry.get('used_percentage')
+        if isinstance(pct,(int,float)):
+            out[short] = [pct,entry.get('resets_at')]
+            label.append(f'{short} {pct:g}%')
+    if out['ctx'] is not None:
+        label.append(f"ctx {out['ctx']}%")
+    if len(out)>2 or out['ctx'] is not None:
+        cache.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with tempfile.NamedTemporaryFile('w',dir=cache.parent,delete=False) as fp:
+            json.dump(out,fp)
+        os.replace(fp.name,cache)
+    print('  ·  '.join(label))
+
+class Reader:
+    def __init__(self):
+        self.day = None
+
+    def update(self):
+        day = dt.date.today()
+        if day != self.day:
+            self.day, self.positions, self.events, self.codex = day, {}, [{},{}], {}
+            self.start = dt.datetime.combine(day,dt.time()).timestamp()
+        for i, folder in enumerate(['.codex/sessions','.claude/projects']):
+            for path in (home/folder).rglob('*.jsonl'):
+                try:
+                    st = path.stat()
+                    offset = self.positions.get((path,st.st_ino),0)
+                    if st.st_mtime < self.start or st.st_size == offset:
+                        continue
+                    with path.open('rb') as fp:
+                        fp.seek(offset if offset < st.st_size else 0)
+                        while True:
+                            mark = fp.tell()
+                            line = fp.readline()
+                            if not line.endswith(b'\n'):
+                                self.positions[path,st.st_ino] = mark
+                                break
+                            if (b'"token_count"',b'"usage"')[i] not in line:
+                                continue
+                            try:
+                                self.add(i,json.loads(line))
+                            except (KeyError,TypeError,ValueError,AttributeError):
+                                continue
+                except OSError:
+                    continue
+        try:
+            claude = json.loads(cache.read_text())
+        except (OSError,ValueError):
+            claude = {}
+        return self.codex,claude
+
+    def add(self,i,obj):
+        stamp = obj['timestamp']
+        t = dt.datetime.fromisoformat(stamp.replace('Z','+00:00')).timestamp()
+        if t < self.start:
+            return
+        if i:
+            if obj.get('type')!='assistant': return
+            msg = obj['message']
+            u = msg['usage']
+            key = (obj.get('requestId'),msg['id'])
+            cached = u.get('cache_read_input_tokens',0)
+            inp = u['input_tokens']+cached+u.get('cache_creation_input_tokens',0)
+        else:
+            p = obj['payload']
+            if p.get('type')!='token_count': return
+            limits = p.get('rate_limits') or {}
+            info = p.get('info') or {}
+            u = info.get('last_token_usage') or {}
+            if limits.get('limit_id','codex')=='codex' and t>=self.codex.get('time',0):
+                snap = {'time':t}
+                for k,name in [('primary','5h'),('secondary','7d')]:
+                    w = limits.get(k)
+                    if w:
+                        snap[name] = [w['used_percent'],w.get('resets_at')]
+                if len(snap)>1:
+                    self.codex = snap
+                if info.get('model_context_window') and u and self.codex:
+                    self.codex['ctx'] = 100*u['total_tokens']/info['model_context_window']
+            totals = info.get('total_token_usage') or {}
+            if not totals or not u: return
+            key = tuple(totals.get(k) for k in ('input_tokens','output_tokens','total_tokens'))
+            cached = u.get('cached_input_tokens',0)
+            inp = u['input_tokens']
+        self.events[i][key] = (inp,u['output_tokens'],cached,t)
+
+def duration(seconds):
+    m = max(0,int(seconds/60))
+    if m>=1440: return f'{m//1440}d {m//60%24}h'
+    if m>=60: return f'{m//60}h {m%60}m'
+    return f'{m}m' if m else '<1m'
+
+def count(n):
+    for size,suffix in [(1e9,'B'),(1e6,'M'),(1e3,'k')]:
+        if n>=size: return f'{n/size:.2f}{suffix}'
+    return str(n)
+
+def view(reader,width,height,color=True):
+    snapshots = reader.update()
+    now = time.time()
+    w = max(16,min(42,width-3))
+    rows = []
+    def row(a='',b='',c=252):
+        txt = a[:max(0,w-len(b))].ljust(max(0,w-len(b)))+b
+        rows.append(' '+(f'\033[38;5;{c}m{txt}\033[0m' if color else txt))
+    row('REX  /  USAGE',time.strftime('%H:%M'),255)
+    row('─'*w,c=240)
+    for i,(name,hue) in enumerate([('CODEX',81),('CLAUDE',215)]):
+        s = snapshots[i]
+        age = duration(now-s['time'])+' ago' if 'time' in s else 'waiting'
+        row(name,age,hue)
+        for k in ['5h','7d','ctx']:
+            pct,end = (s.get('ctx'),None) if k=='ctx' else s.get(k,(None,None))
+            if end and end<=now: pct=None
+            if pct is None:
+                row(k,'—',244)
+                continue
+            n = w-10
+            used = round(n*min(100,max(0,pct))/100)
+            row(k.ljust(4)+'━'*used+'─'*(n-used),f'{pct:.0f}%',203 if pct>=90 else 220 if pct>=75 else 79)
+            if end and height>=21: row('    resets in',duration(end-now),246)
+        if i and '5h' not in s and height>=24:
+            row('Awaiting Claude limits',c=215)
+        events = reader.events[i].values()
+        if height>=26:
+            row('Today · tokens',c=246)
+            for j,label in enumerate(['Input','Output','Cached in']):
+                row(label,count(sum(e[j] for e in events)))
+        else:
+            row('In / out', '/'.join(count(sum(e[j] for e in events)) for j in range(2)))
+        if height>=31:
+            bins = [0]*w
+            for a,b,_,t in events:
+                j = int((now-t)/3600)
+                if 0<=j<w: bins[-1-j]+=a+b
+            row('Hourly · today',c=246)
+            row(''.join('▁▂▃▄▅▆▇█'[round(7*x/max(1,max(bins)))] if x else '·' for x in bins),c=hue)
+        row('─'*w,c=240)
+    row('Used %','q quit',245)
+    return '\n'.join(rows[:height])
+
+def live():
+    r = Reader()
+    old = termios.tcgetattr(0)
+    try:
+        tty.setcbreak(0)
+        print('\033[?1049h\033[?25lReading local usage…',end='',flush=True)
+        while True:
+            print('\033[H\033[2J'+view(r,*shutil.get_terminal_size()),end='',flush=True)
+            if select.select([0],[],[],4)[0] and os.read(0,1) in (b'q',b'Q',b'\x1b',b''): break
+    except KeyboardInterrupt: pass
+    finally:
+        termios.tcsetattr(0,termios.TCSADRAIN,old)
+        print('\033[0m\033[?25h\033[?1049l',end='',flush=True)
+
+if __name__=='__main__':
+    args=sys.argv[1:]
+    if args==['hook']: hook(json.load(sys.stdin))
+    elif args==['live']: live()
+    elif args==['once']: print(view(Reader(),36,36,False))
+    else:
+        anchor = ['-s',args[0]] if args else ['-b',os.environ['REX_BLOCK']] if os.getenv('REX_BLOCK') else []
+        if not anchor: sys.exit('Run inside Rex or specify a session name.')
+        sys.exit(subprocess.call([rex,'split',*anchor,'--ratio','28','--focus=false','--label','Usage','--shell=none','--',script,'live']))
