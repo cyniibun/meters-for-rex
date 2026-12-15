@@ -213,7 +213,7 @@ class MeterTests(unittest.TestCase):
         self.assertIn('49',read())
         self.cli('report','Gemini',data=sample)
         self.assertNotIn('GEMINI',read())
-        self.assertIn('42%',read())
+        self.assertIn('58%',read())
 
     def test_refresh_and_removal(self):
         reader = self.api['Reader']()
@@ -222,10 +222,10 @@ class MeterTests(unittest.TestCase):
         self.api['codex_root'].mkdir(parents=True)
         self.assertIn('CODEX', read())
         self.cli('report','My Agent',data=sample)
-        self.assertIn('42%', read())
+        self.assertIn('58%', read())
         self.cli('report','My Agent',data='{"context":99}')
         self.assertNotIn('Monthly', read())
-        self.assertIn('99%', read())
+        self.assertIn('1%', read())
         self.cli('forget','My Agent')
         self.assertNotIn('My Agent', read())
 
@@ -237,7 +237,7 @@ class MeterTests(unittest.TestCase):
         (self.api['agents']/'Broken.json').write_text('{')
         self.api['claude_root'].mkdir(parents=True)
         out = self.cli('once').stdout
-        for text in ('CLAUDE','Good','42%','Invalid JSON data'):
+        for text in ('CLAUDE','Good','58%','Invalid JSON data'):
             self.assertIn(text,out)
 
     def test_scroll_and_hidden(self):
@@ -282,6 +282,21 @@ class MeterTests(unittest.TestCase):
             self.assertFalse(any('split' in cmd for cmd in cmds))
             self.assertEqual([json.loads(cmd[-1])['ratio'] for cmd in cmds if 'api' in cmd],[0.75,0.5])
             self.assertEqual([cmd[-1] for cmd in cmds if 'rename' in cmd],['Usage','shell'])
+
+        replies = [json.dumps({'blocks':blocks}),json.dumps(view),json.dumps({'blocks':blocks})]
+        with patch.dict(os.environ,REX_BLOCK='right'), patch('subprocess.check_output',
+                side_effect=replies), patch('subprocess.call',return_value=0) as call, patch.dict(
+                launch.__globals__,live=lambda:True):
+            self.assertEqual(launch([]),0)
+            self.assertEqual(call.call_args.args[0][-3:],['block','close','right'])
+
+    def test_remaining_gauges(self):
+        self.cli('report','Demo',data=json.dumps({'limits':{'Full':{'used':0},'Empty':{'used':100}},'context':73}))
+        out = self.cli('once').stdout
+        self.assertIn('REMAINING',out)
+        self.assertRegex(out,r'Full +▃+ +100%')
+        self.assertRegex(out,r'Empty +▁+ +0%')
+        self.assertRegex(out,r'ctx +▃+▁+ +27%')
 
     def test_opt_in_startup(self):
         def run(script,*args):

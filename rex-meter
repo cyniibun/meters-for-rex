@@ -98,18 +98,21 @@ def update_claude(incoming):
         os.replace(fp.name,cache)
         return out
 
+def remaining(used):
+    return min(100,max(0,100-used))
+
 def hook(data):
     limits = data.get('rate_limits') or {}
     out = {'time': time.time(), 'ctx': (data.get('context_window') or {}).get('used_percentage')}
-    label = ['Claude']
+    label = ['Claude · remaining']
     for key, short in [('five_hour','5h'), ('seven_day','7d')]:
         entry = limits.get(key) or {}
         pct = entry.get('used_percentage')
         if isinstance(pct,(int,float)):
             out[short] = [pct,entry.get('resets_at')]
-            label.append(f'{short} {pct:g}%')
+            label.append(f'{short} {remaining(pct):g}%')
     if out['ctx'] is not None:
-        label.append(f"ctx {out['ctx']}%")
+        label.append(f"ctx {remaining(out['ctx']):g}%")
     if len(out)>2 or out['ctx'] is not None:
         received = response_time(data)
         if received is not None:
@@ -588,13 +591,13 @@ def view(reader,width,height,color=True,menu=None):
         row('Enter save','Esc back',255)
         if height>=14:
             row('─'*w,c=240)
-            row('Usage preview',c=81)
-            for code,pct in ((79,42),(220,80),(203,95)):
+            row('Remaining %',c=81)
+            for code,pct in ((79,58),(220,20),(203,5)):
                 used = round((w-6)*pct/100)
                 row('▃'*used+'▁'*(w-6-used),str(pct)+'%',code)
         rows = rows[:height]
     else:
-        row('REX  /  USAGE',time.strftime('%H:%M'),255)
+        row('REX  /  REMAINING' if w>=23 else '% LEFT',time.strftime('%H:%M'),255)
         row('─'*w,c=240)
         for name,hue,stamp,gauges,tokens,events in cards(reader):
             age = duration(now-stamp)+' ago' if stamp else 'waiting'
@@ -609,9 +612,10 @@ def view(reader,width,height,color=True,menu=None):
                     row(k,'—',244)
                     continue
                 n = w-6-max(4,len(k)+1)
-                used = round(n*min(100,max(0,pct))/100)
-                bar = '▃'*used+'▁'*(n-used) if n>=3 else ''
-                row(k.ljust(4)+(' ' if len(k)>=4 else '')+bar,f'{pct:.0f}%',203 if pct>=90 else 220 if pct>=75 else 79)
+                left = remaining(pct)
+                filled = round(n*left/100)
+                bar = '▃'*filled+'▁'*(n-filled) if n>=3 else ''
+                row(k.ljust(4)+(' ' if len(k)>=4 else '')+bar,f'{left:.0f}%',203 if pct>=90 else 220 if pct>=75 else 79)
                 if end:
                     key = (name,k)
                     reading = reader.claude_times.get(k,stamp) if name=='CLAUDE' else stamp
@@ -653,7 +657,7 @@ def view(reader,width,height,color=True,menu=None):
             row('j/k scroll',footer,245)
         else:
             reader.offset = 0
-            row('Used %',footer if color else '',245)
+            row('% left',footer if color else '',245)
     if bg:
         rows.extend([bg+' '*max(0,width-1)+'\033[K\033[0m']*max(0,height-len(rows)))
     return '\n'.join(rows)
@@ -678,7 +682,8 @@ def live():
                 continue
             if key == b'j': r.offset += 4
             if key == b'k': r.offset -= 4
-            if key in (b'q',b'Q',b'\x1b',b''): break
+            if key in (b'q',b'Q'): return True
+            if key == b'\x1b': break
     except KeyboardInterrupt: pass
     finally:
         termios.tcsetattr(0,termios.TCSADRAIN,old)
@@ -733,11 +738,17 @@ def launch(args):
         # Borrow the invoking shell instead of creating a third terminal.
         label = next(b.get('label','shell') for b in blocks if b['block_id']==right)
         renamed = subprocess.call([rex,'block','rename',right,'Usage']) == 0
+        closed = False
         try:
-            live()
+            if live():
+                # Only close the invoking meter if its original neighbor still exists.
+                current = {b['block_id'] for b in read('block')['blocks']
+                           if b.get('window_id')==window}
+                if right == block and {left,right} <= current:
+                    closed = subprocess.call([rex,'block','close',right]) == 0
         finally:
-            if renamed: subprocess.call([rex,'block','rename',right,label])
-            if original is not None: resize(original)
+            if not closed and renamed: subprocess.call([rex,'block','rename',right,label])
+            if not closed and original is not None: resize(original)
         return 0
     if targets:
         sys.exit('Usage is already open outside a right-hand split.')

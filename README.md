@@ -7,7 +7,7 @@ The dashboard runs in a split pane beside your work. It reads local usage record
 [Install](#install) · [Auto-start](#auto-start-in-rex) · [Supported agents](#supported-agents) · [Open the sidebar](#open-the-sidebar) · [Sidebar width](#set-the-sidebar-width) · [Keyboard shortcuts](#keyboard-shortcuts) · [Themes](#themes) · [Customize colors](#customize-colors) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
 
 <p align="center">
-  <img src="docs/rex-cyn-pink.png" width="348" alt="Meters for Rex running in a Rex pane with the Cyn Pink theme, showing Codex and Claude usage limits, reset times and a runout estimate">
+  <img src="docs/rex-cyn-pink.png" width="342" alt="Meters for Rex running in a Rex pane with the Cyn Pink theme, showing Codex and Claude usage limits, reset times and a runout estimate">
   <br>
   <em>Live Rex sidebar with sample data in Cyn Pink. Press <kbd>t</kbd>, <kbd>2</kbd>, then <kbd>Enter</kbd> to try it.</em>
 </p>
@@ -86,7 +86,7 @@ rex-meter --width 30    # Give the meter 30% of the split
 rex-meter --width 25    # Restore the default 75/25 split
 ```
 
-Use a whole percentage from 1 to 99. If the tab already has a right-hand pane labeled Usage, the command resizes it in place. In a single pane it opens a new meter. **Already split 50/50?** Run `rex-meter` from the right-hand shell. It resizes that pane and runs there without opening a third terminal. Press `q` to return to the shell and restore the previous split. The width applies to this split only. Auto-start still uses 25% in new tabs.
+Use a whole percentage from 1 to 99. If the tab already has a right-hand pane labeled Usage, the command resizes it in place. In a single pane it opens a new meter. **Already split 50/50?** Run `rex-meter` from the right-hand shell. It resizes that pane and runs there without opening a third terminal. **Press `q` to close that entire right-hand pane, including its shell, and return the main pane to full width.** Press `Esc` instead to keep a borrowed shell and restore its original width. The width applies to this split only. Auto-start still uses 25% in new tabs.
 
 If you see `command not found`, use the full path. This works even if `~/.local/bin` isn't on your PATH.
 
@@ -155,7 +155,7 @@ rex-meter theme export my-mix.json    # Save a copy under a new filename
 
 To restore your edits later, run `rex-meter theme import my-mix.json`. To return to the screenshot colors, run `rex-meter theme cyn-pink`.
 
-Use quoted six-digit hex colors. Choose from `background`, `title`, `text`, `divider`, `muted`, `normal`, `warning`, `critical`, `codex`, `claude`, `gemini`, `opencode` and `custom` (the shared color for additional agents). The thresholds stay at 75% and 90%.
+Use quoted six-digit hex colors. Choose from `background`, `title`, `text`, `divider`, `muted`, `normal`, `warning`, `critical`, `codex`, `claude`, `gemini`, `opencode` and `custom` (the shared color for additional agents). Warning starts at 25% remaining and critical at 10% remaining.
 
 ### Save themes in the picker
 
@@ -220,17 +220,19 @@ A custom snapshot named Gemini or OpenCode takes precedence over its automatic r
 
 ## What the numbers mean
 
+The bars count down from 100% to 0% as you use your allowance. The Claude status line also shows remaining percentages. Token totals still count up, and custom JSON inputs still report percentages used.
+
 The sidebar checks local files every four seconds. Limits update when the provider reports them. A dash means unavailable or expired. If Claude limits are missing, start a new Claude Code session and send a message on a supported plan.
 
-- **5h / 7d** show the latest reported account usage and reset countdowns.
-- **ctx** reflects the most recently reported session for each tool on this Mac. Codex context is estimated from the latest request.
+- **5h / 7d** show the percentage of your allowance remaining and the time until reset.
+- **ctx** shows the percentage of context space remaining and reflects the most recently reported session for each tool on this Mac. Codex context is estimated from the latest request.
 - **In / out** estimates today's tokens across local sessions since local midnight. Input includes cached tokens. These counts can differ from billing.
 
 Meters reads the local files listed under [Supported agents](#supported-agents). It saves custom snapshots in `~/.config/rex-meter/agents/` and Claude percentages and timestamps in `~/Library/Caches/RexMeter/claude.json`. It makes no external network requests.
 
 ### How runout estimates work
 
-**Est. runout** shows when you might hit 100% if your recent pace continues. **Before reset** shows the estimated wait until the limit refreshes. In the screenshot, usage is projected to hit the limit at 22:24, about 1 hour and 10 minutes before reset.
+**Est. runout** shows when you might reach 0% remaining if your recent pace continues. **Before reset** shows the estimated wait until the limit refreshes. In the screenshot, usage is projected to hit the limit at 22:31, about 1 hour and 10 minutes before reset.
 
 Meters uses changes in reported percentages, independent of token counts. It needs a reset time, three readings and at least two percentage points of growth in the same window. The five-hour forecast uses up to the last hour with at least five minutes of history. Weekly forecasts use up to 24 hours with at least one hour of history. A drop in usage or a new reset window starts a fresh estimate.
 
@@ -242,7 +244,7 @@ Each limit with a reset time has its own status. The estimate is local and can c
 | On track | At the current pace, the limit should reset before you run out. |
 | Est. runout | At the current pace, you will likely hit the limit before reset. |
 | Awaiting update | The estimate has passed or the last reading is older than 10 minutes for short limits or an hour for weekly limits. |
-| Limit reached | The latest reading reports 100% usage. |
+| Limit reached | The latest reading reports 0% remaining. |
 
 Codex readings come from local session history. Claude Code builds its history as the status line updates. Meters uses response timestamps to ignore older session redraws and keeps the highest reported percentage for each matching reset window. This assumes one Claude account. The desktop app may show newer figures until Claude Code receives another response. Custom limits with reset timestamps build history while the sidebar runs.
 
