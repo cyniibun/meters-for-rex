@@ -1,6 +1,6 @@
 # Meters for Rex — AI usage monitor for the Rex terminal
 
-See how close you are to your **Codex and Claude Code usage limits** without leaving [Rex](https://www.superlogical.com/rex). Meters for Rex is an open-source terminal sidebar for macOS that tracks token usage across OpenAI Codex CLI, Claude Code, Gemini CLI and OpenCode.
+See how close you are to your **Codex and Claude Code usage limits** without leaving [Rex](https://www.superlogical.com/rex) in an easily viewable UI. Meters for Rex is an open-source terminal sidebar for macOS that tracks token usage across OpenAI Codex CLI, Claude Code, Gemini CLI and OpenCode.
 
 The dashboard runs in a split pane beside your work. It reads local usage records every four seconds and makes no external network requests.
 
