@@ -7,9 +7,9 @@ The dashboard runs in a split pane beside your work. It reads local usage record
 [Install](#install) · [Auto-start](#auto-start-in-rex) · [Supported agents](#supported-agents) · [Open the sidebar](#open-the-sidebar) · [Sidebar width](#set-the-sidebar-width) · [Keyboard shortcuts](#keyboard-shortcuts) · [Themes](#themes) · [Customize colors](#customize-colors) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
 
 <p align="center">
-  <img src="docs/rex-cyn-pink.png" width="342" alt="Meters for Rex running in a Rex pane with the Cyn Pink theme, showing Codex and Claude usage limits, reset times and a runout estimate">
+  <img src="docs/rex-cyn-pink.png" width="350" alt="Meters for Rex running in a Rex pane with the Cyn Pink theme, showing Codex and Claude usage limits, reset times and a runout estimate">
   <br>
-  <em>Live Rex sidebar with sample data in Cyn Pink. Press <kbd>t</kbd>, <kbd>2</kbd>, then <kbd>Enter</kbd> to try it.</em>
+  <em>Live Rex sidebar with sample data in Cyn Pink. Press <kbd>u</kbd> to toggle remaining and used percentages. Press <kbd>t</kbd>, <kbd>2</kbd>, then <kbd>Enter</kbd> to try it.</em>
 </p>
 
 ## What the Rex sidebar shows
@@ -235,7 +235,7 @@ Meters reads the local files listed under [Supported agents](#supported-agents).
 
 ### How runout estimates work
 
-**Est. runout** shows when you might reach 0% remaining if your recent pace continues. **Before reset** shows the estimated wait until the limit refreshes. In the screenshot, usage is projected to hit the limit at 22:31, about 1 hour and 10 minutes before reset.
+**Est. runout** shows when you might reach 0% remaining if your recent pace continues. **Before reset** shows the estimated wait until the limit refreshes. In the screenshot, usage is projected to hit the limit at 00:04 on Tuesday, about 1 hour and 10 minutes before reset.
 
 Meters uses changes in reported percentages, independent of token counts. It needs a reset time, three readings and at least two percentage points of growth in the same window. The five-hour forecast uses up to the last hour with at least five minutes of history. Weekly forecasts use up to 24 hours with at least one hour of history. A drop in usage or a new reset window starts a fresh estimate.
 
