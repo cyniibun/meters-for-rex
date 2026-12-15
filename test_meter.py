@@ -268,6 +268,21 @@ class MeterTests(unittest.TestCase):
             self.api['launch'](['--width','30'])
             self.assertEqual(json.loads(call.call_args.args[0][-1])['ratio'],0.7)
 
+    def test_reuse_right_shell(self):
+        split = dict(direction='horizontal',ratio=0.5,before={'block_id':'left'},after={'block_id':'right'})
+        tab = dict(window_id='tab',layers=[{'layout':{'split':split}}])
+        view = dict(session_id='session',windows=[tab])
+        blocks = [dict(block_id=k,window_id='tab',label='shell') for k in ('left','right')]
+        launch = self.api['launch']
+        with patch.dict(os.environ,REX_BLOCK='right'), patch('subprocess.check_output',
+                side_effect=[json.dumps({'blocks':blocks}),json.dumps(view)]), patch(
+                'subprocess.call',return_value=0) as call, patch.dict(launch.__globals__,live=lambda:None):
+            self.assertEqual(launch([]),0)
+            cmds = [c.args[0] for c in call.call_args_list]
+            self.assertFalse(any('split' in cmd for cmd in cmds))
+            self.assertEqual([json.loads(cmd[-1])['ratio'] for cmd in cmds if 'api' in cmd],[0.75,0.5])
+            self.assertEqual([cmd[-1] for cmd in cmds if 'rename' in cmd],['Usage','shell'])
+
     def test_opt_in_startup(self):
         def run(script,*args):
             return subprocess.run([sys.executable,root/script,*args],check=True,

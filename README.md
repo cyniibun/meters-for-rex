@@ -86,7 +86,7 @@ rex-meter --width 30    # Give the meter 30% of the split
 rex-meter --width 25    # Restore the default 75/25 split
 ```
 
-Use a whole percentage from 1 to 99. If the tab already has a right-hand pane labeled Usage, the command resizes it in place. Otherwise it opens a new meter. The width applies to this split only. Auto-start still uses 25% in new tabs.
+Use a whole percentage from 1 to 99. If the tab already has a right-hand pane labeled Usage, the command resizes it in place. In a single pane it opens a new meter. **Already split 50/50?** Run `rex-meter` from the right-hand shell. It resizes that pane and runs there without opening a third terminal. Press `q` to return to the shell and restore the previous split. The width applies to this split only. Auto-start still uses 25% in new tabs.
 
 If you see `command not found`, use the full path. This works even if `~/.local/bin` isn't on your PATH.
 

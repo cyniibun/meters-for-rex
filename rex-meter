@@ -709,22 +709,40 @@ def launch(args):
     if not tab:
         sys.exit('No matching Rex tab.')
     targets = {b['block_id'] for b in blocks if b.get('window_id')==window and b.get('label')=='Usage'}
+    candidates = targets or ({block} if block else set())
+    def find(layout):
+        split = layout.get('split')
+        if not split: return None
+        left,right = split['before'],split['after']
+        if split['direction']=='horizontal' and right.get('block_id') in candidates:
+            while 'split' in left: left = left['split']['after']
+            return left['block_id'],right['block_id'],split.get('ratio')
+        return find(left) or find(right)
+
+    for layer in tab['layers']:
+        pair = find(layer['layout'])
+        if not pair: continue
+        left,right,original = pair
+        def resize(ratio):
+            data = dict(session_id=view['session_id'],direction='horizontal',
+                        before_block_id=left,after_block_id=right,ratio=ratio)
+            return subprocess.call([rex,'api','call','session.resize_pane',json.dumps(data)],
+                                   stdout=subprocess.DEVNULL)
+        result = resize((100-opts.width)/100)
+        if result or targets: return result
+        # Borrow the invoking shell instead of creating a third terminal.
+        label = next(b.get('label','shell') for b in blocks if b['block_id']==right)
+        renamed = subprocess.call([rex,'block','rename',right,'Usage']) == 0
+        try:
+            live()
+        finally:
+            if renamed: subprocess.call([rex,'block','rename',right,label])
+            if original is not None: resize(original)
+        return 0
     if targets:
-        def find(layout):
-            split = layout.get('split')
-            if not split: return None
-            left,right = split['before'],split['after']
-            if split['direction']=='horizontal' and right.get('block_id') in targets:
-                while 'split' in left: left = left['split']['after']
-                return left['block_id'],right['block_id']
-            return find(left) or find(right)
-        for layer in tab['layers']:
-            pair = find(layer['layout'])
-            if pair:
-                data = dict(session_id=view['session_id'],direction='horizontal',
-                            before_block_id=pair[0],after_block_id=pair[1],ratio=(100-opts.width)/100)
-                return subprocess.call([rex,'api','call','session.resize_pane',json.dumps(data)])
         sys.exit('Usage is already open outside a right-hand split.')
+    if sum(b.get('window_id')==window for b in blocks)>1:
+        sys.exit('Run rex-meter in the right-hand shell, or rex-meter live in this pane.')
     anchor = ['-b',block or tab['focused_block_id']]
     if 'REX_METER_HIDE' in os.environ:
         anchor.extend(['--env','REX_METER_HIDE'])
