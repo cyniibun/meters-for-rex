@@ -442,8 +442,36 @@ def current_theme():
     except (OSError,ValueError,RecursionError):
         return {}
 
-def theme_name(palette):
-    return next((name for name,p in presets.items() if p==palette),'custom')
+library = theme_path.parent/'themes'
+
+def allowed_theme(name):
+    return (re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,31}',name)
+            and name not in presets and name not in ('custom','save','list','set','copy','paste','import','export'))
+
+def available_themes():
+    choices = dict(presets)
+    try:
+        paths = sorted(library.glob('*.json'))
+    except OSError:
+        return choices
+    for path in paths:
+        try:
+            if allowed_theme(path.stem) and not path.is_symlink() and path.is_file():
+                choices[path.stem] = load_theme(path)
+        except (OSError,ValueError,RecursionError):
+            continue
+    return choices
+
+def store_palette(name,palette):
+    if not allowed_theme(name):
+        raise ValueError('Choose a new name using lowercase letters, digits, hyphens or underscores (1–32 characters)')
+    library.mkdir(mode=0o700,parents=True,exist_ok=True)
+    with (library/(name+'.json')).open('x') as fp:
+        json.dump(check_palette(palette),fp,indent=2)
+        fp.write('\n')
+
+def theme_name(palette,choices=None):
+    return next((name for name,p in (choices or presets).items() if p==palette),'custom')
 
 def save_theme(palette):
     check_palette(palette)
@@ -462,15 +490,20 @@ def foreground(code,palette):
 def theme_command(args):
     try:
         palette = current_theme()
+        choices = available_themes()
         if not args or args==['list']:
-            print('Active:',theme_name(palette))
-            for name,p in presets.items():
-                print(name.ljust(10)+''.join(foreground(k,p)+'━━ ' for k in (81,215,111,114,141,79,220,203))+'\033[0m')
+            print('Active:',theme_name(palette,choices))
+            for name,p in choices.items():
+                print(name.ljust(10)+''.join(foreground(k,p)+'██ ' for k in (81,215,111,114,141,79,220,203))+'\033[0m')
             print('Colors: background,',', '.join(dict.fromkeys(roles.values())))
-            print('rex-meter theme PRESET | set COLOR "#RRGGBB" | export FILE | import FILE | copy | paste')
+            print('rex-meter theme PRESET | save NAME | set COLOR "#RRGGBB" | export FILE | import FILE | copy | paste')
             return
-        if len(args)==1 and args[0] in presets:
-            palette = presets[args[0]]
+        if len(args)==1 and args[0] in choices:
+            palette = choices[args[0]]
+        elif len(args)==2 and args[0]=='save':
+            store_palette(args[1],palette)
+            print('Saved',args[1])
+            return
         elif len(args)==3 and args[0]=='set':
             palette[args[1]]=args[2]
         elif args==['copy']:
@@ -493,14 +526,14 @@ def theme_command(args):
         else:
             sys.exit('Run rex-meter theme to see presets and commands')
         save_theme(palette)
-        print('Active:',theme_name(palette))
+        print('Active:',theme_name(palette,choices))
     except (ValueError,OSError,RecursionError,subprocess.CalledProcessError) as exc:
         sys.exit(str(exc))
 
 def picker():
-    choices = dict(presets)
+    choices = available_themes()
     active = current_theme()
-    name = theme_name(active)
+    name = theme_name(active,choices)
     if name == 'custom':
         choices[name] = active
     return choices,list(choices).index(name)
@@ -546,17 +579,19 @@ def view(reader,width,height,color=True,menu=None):
         else:
             rows.append(' '+(foreground(c,palette)+txt+'\033[0m' if color else txt))
     if menu:
-        row('THEMES','Preview',255)
-        for i,name in enumerate(choices):
+        row('THEMES',f'{index+1}/{len(choices)}',255)
+        capacity = max(1,height-(8 if height>=14 else 3))
+        start = max(0,min(index-capacity//2,len(choices)-capacity))
+        for i,name in enumerate(list(choices)[start:start+capacity],start):
             row(('› ' if i==index else '  ')+str(i+1)+'  '+name, '◆' if i==index else '', 81 if i==index else 252)
-        row('↑↓ or 1–'+str(len(choices)),c=246)
+        row('↑↓ or 1–'+str(min(9,len(choices))),c=246)
         row('Enter save','Esc back',255)
         if height>=14:
             row('─'*w,c=240)
             row('Usage preview',c=81)
             for code,pct in ((79,42),(220,80),(203,95)):
                 used = round((w-6)*pct/100)
-                row('━'*used+'─'*(w-6-used),str(pct)+'%',code)
+                row('█'*used+'░'*(w-6-used),str(pct)+'%',code)
         rows = rows[:height]
     else:
         row('REX  /  USAGE',time.strftime('%H:%M'),255)
@@ -575,7 +610,7 @@ def view(reader,width,height,color=True,menu=None):
                     continue
                 n = w-6-max(4,len(k)+1)
                 used = round(n*min(100,max(0,pct))/100)
-                bar = '━'*used+'─'*(n-used) if n>=3 else ''
+                bar = '█'*used+'░'*(n-used) if n>=3 else ''
                 row(k.ljust(4)+(' ' if len(k)>=4 else '')+bar,f'{pct:.0f}%',203 if pct>=90 else 220 if pct>=75 else 79)
                 if end:
                     key = (name,k)
@@ -649,6 +684,53 @@ def live():
         termios.tcsetattr(0,termios.TCSADRAIN,old)
         print('\033[0m\033[?25h\033[?1049l',end='',flush=True)
 
+def launch(args):
+    import argparse
+    parser = argparse.ArgumentParser(description='Open or resize the Rex usage sidebar')
+    parser.add_argument('--width', type=int, default=25, metavar='PERCENT')
+    parser.add_argument('session', nargs='?')
+    opts = parser.parse_args(args)
+    if not 1 <= opts.width <= 99:
+        parser.error('Width must be from 1 to 99 percent')
+    block = None if opts.session else os.getenv('REX_BLOCK')
+    if not block and not opts.session:
+        parser.error('Run inside Rex or specify a session name.')
+    scope = ['-s',opts.session] if opts.session else []
+    def read(group):
+        return json.loads(subprocess.check_output([rex,group,'ls',*scope,'--json']))
+    try:
+        blocks = read('block')['blocks']
+        view = read('window')
+    except (subprocess.CalledProcessError,ValueError,KeyError):
+        sys.exit('Cannot read the Rex layout.')
+    window = view['active_window_id'] if not block else next(
+        (b.get('window_id') for b in blocks if b['block_id']==block),None)
+    tab = next((w for w in view['windows'] if w['window_id']==window),None)
+    if not tab:
+        sys.exit('No matching Rex tab.')
+    targets = {b['block_id'] for b in blocks if b.get('window_id')==window and b.get('label')=='Usage'}
+    if targets:
+        def find(layout):
+            split = layout.get('split')
+            if not split: return None
+            left,right = split['before'],split['after']
+            if split['direction']=='horizontal' and right.get('block_id') in targets:
+                while 'split' in left: left = left['split']['after']
+                return left['block_id'],right['block_id']
+            return find(left) or find(right)
+        for layer in tab['layers']:
+            pair = find(layer['layout'])
+            if pair:
+                data = dict(session_id=view['session_id'],direction='horizontal',
+                            before_block_id=pair[0],after_block_id=pair[1],ratio=(100-opts.width)/100)
+                return subprocess.call([rex,'api','call','session.resize_pane',json.dumps(data)])
+        sys.exit('Usage is already open outside a right-hand split.')
+    anchor = ['-b',block or tab['focused_block_id']]
+    if 'REX_METER_HIDE' in os.environ:
+        anchor.extend(['--env','REX_METER_HIDE'])
+    return subprocess.call([rex,'split',*anchor,'--split=right','--ratio',str(opts.width),
+                            '--focus=false','--label','Usage','--shell=none','--',script,'live'])
+
 if __name__=='__main__':
     args=sys.argv[1:]
     if args[:1]==['theme']: theme_command(args[1:])
@@ -665,8 +747,4 @@ if __name__=='__main__':
     elif args==['live']: live()
     elif args==['once']: print(view(Reader(),36,36,False))
     else:
-        anchor = ['-s',args[0]] if args else ['-b',os.environ['REX_BLOCK']] if os.getenv('REX_BLOCK') else []
-        if not anchor: sys.exit('Run inside Rex or specify a session name.')
-        if 'REX_METER_HIDE' in os.environ:
-            anchor.extend(['--env','REX_METER_HIDE'])
-        sys.exit(subprocess.call([rex,'split',*anchor,'--ratio','28','--focus=false','--label','Usage','--shell=none','--',script,'live']))
+        sys.exit(launch(args))

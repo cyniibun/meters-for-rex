@@ -8,7 +8,7 @@ settings=json.loads(original)
 hook={'type':'command','command':shlex.quote(str(target))+' hook'}
 remove=sys.argv[1:]==['remove']
 if target.exists() and target.read_bytes()!=src.read_bytes():
-    if remove or hashlib.sha256(target.read_bytes()).hexdigest() not in ('a80bda75958d4b246b9da9e4d2cae69c3e954ff1cc76efd96154f058b97c2f50','fcb4e5d364c585fc36122c07dc2699c5eb642782e43d35e6adcf40a73c71035b','f0b1566afc72806202fb51eaee904f263026e72cbc7f18766eb9135b376040b4','b3d73617df1fede64b9276a8e287ac68dc26aa4c701147b33bf6a35db55184c3','7723bb89b9c1f3741c43028371ed7b70b84213b6382a9760e8fa4cc5cb128e4e','677bafbce49b2809a1055b904ebe0a686df4bce051fb7426f28813af3bb38320','bd7949aac8f5fb83354971afad6fb40cdc54bb646ed412cb229ea0a3d51b5fca','3cb12540e14ef9feb3d7d29863f4ba3b790341841082d905263bf37cdee9ca4a'):
+    if remove or hashlib.sha256(target.read_bytes()).hexdigest() not in ('e5875c2cf1636e85c61c702825724848d1bb979ab6fc3588046ae2c4ec162aee','382a7ced0a53ce37a83ceccb6e443c82b6f63f60c7b0203488a4e4ca868bd1ae','a80bda75958d4b246b9da9e4d2cae69c3e954ff1cc76efd96154f058b97c2f50','fcb4e5d364c585fc36122c07dc2699c5eb642782e43d35e6adcf40a73c71035b','f0b1566afc72806202fb51eaee904f263026e72cbc7f18766eb9135b376040b4','b3d73617df1fede64b9276a8e287ac68dc26aa4c701147b33bf6a35db55184c3','7723bb89b9c1f3741c43028371ed7b70b84213b6382a9760e8fa4cc5cb128e4e','677bafbce49b2809a1055b904ebe0a686df4bce051fb7426f28813af3bb38320','bd7949aac8f5fb83354971afad6fb40cdc54bb646ed412cb229ea0a3d51b5fca','3cb12540e14ef9feb3d7d29863f4ba3b790341841082d905263bf37cdee9ca4a'):
         sys.exit('Different rex-meter already installed')
 if remove:
     if settings.get('statusLine')==hook: del settings['statusLine']

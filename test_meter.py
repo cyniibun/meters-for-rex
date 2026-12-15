@@ -104,11 +104,36 @@ class MeterTests(unittest.TestCase):
         self.assertIn('Before reset',out)
         self.assertRegex(out,r'ctx.*\n +\n Today')
 
+    def test_large_theme_library(self):
+        store = self.api['store_palette']
+        for i in range(40):
+            store(f'saved-{i:02}',{'title':f'#{i:06x}'})
+        with self.assertRaises(FileExistsError):
+            store('saved-00',{})
+        with self.assertRaises(ValueError):
+            store('../escape',{})
+        (self.api['library']/'broken.json').write_text('{')
+        menu = self.api['picker']()
+        self.assertEqual(len(menu[0]),45)
+        menu = self.api['choose'](menu,b'k')
+        for height in (9,14,30):
+            frame = self.api['view'](self.api['Reader'](),36,height,menu=menu)
+            self.assertIn('› 45  saved-39',frame)
+            self.assertIn('Enter save',frame)
+            self.assertLessEqual(len(frame.splitlines()),height)
+        self.api['choose'](menu,b'\r')
+        self.assertEqual(self.api['picker']()[1],44)
+        self.cli('theme','save','my-mix')
+        self.cli('theme','default')
+        self.cli('theme','my-mix')
+        self.assertEqual(self.api['current_theme'](),{'title':'#000027'})
+
     def test_theme_picker(self):
         choose = self.api['choose']
         menu = choose(self.api['picker'](),b'2')
         preview = self.api['view'](self.api['Reader'](),36,20,menu=menu)
         self.assertIn('› 2  cyn-pink',preview)
+        self.assertIn('██░░',preview)
         self.assertIn('\033[48;2;0;0;0m',preview)
         self.assertIsNone(choose(menu,b'\x1b'))
         self.assertEqual(self.api['current_theme'](),{})
@@ -226,6 +251,22 @@ class MeterTests(unittest.TestCase):
         self.assertNotIn('CODEX',first)
         reader.offset=100
         self.assertIn('Charlie',self.api['view'](reader,32,12))
+
+    def test_sidebar_width(self):
+        blocks = [{'block_id':'left','window_id':'tab'}]
+        tab = {'window_id':'tab','focused_block_id':'left','layers':[]}
+        view = {'session_id':'session','active_window_id':'tab','windows':[tab]}
+        def read(cmd):
+            return json.dumps({'blocks':blocks} if cmd[1]=='block' else view)
+        with patch.dict(os.environ,REX_BLOCK='left'), patch('subprocess.check_output',side_effect=read), patch('subprocess.call') as call:
+            self.api['launch']([])
+            args = call.call_args.args[0]
+            self.assertEqual(args[args.index('--ratio')+1],'25')
+            blocks.append({'block_id':'right','window_id':'tab','label':'Usage'})
+            tab['layers'] = [{'layout':{'split':{'direction':'horizontal',
+                'before':{'block_id':'left'},'after':{'block_id':'right'}}}}]
+            self.api['launch'](['--width','30'])
+            self.assertEqual(json.loads(call.call_args.args[0][-1])['ratio'],0.7)
 
     def test_opt_in_startup(self):
         def run(script,*args):

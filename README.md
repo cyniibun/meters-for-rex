@@ -4,10 +4,10 @@ See how close you are to your **Codex and Claude Code usage limits** without lea
 
 The dashboard runs in a split pane beside your work. It reads local usage records every four seconds and makes no external network requests.
 
-[Install](#install) · [Auto-start](#auto-start-in-rex) · [Supported agents](#supported-agents) · [Open the sidebar](#open-the-sidebar) · [Keyboard shortcuts](#keyboard-shortcuts) · [Themes](#themes) · [Customize colors](#customize-colors) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
+[Install](#install) · [Auto-start](#auto-start-in-rex) · [Supported agents](#supported-agents) · [Open the sidebar](#open-the-sidebar) · [Sidebar width](#set-the-sidebar-width) · [Keyboard shortcuts](#keyboard-shortcuts) · [Themes](#themes) · [Customize colors](#customize-colors) · [Add an agent](#add-an-agent) · [Uninstall](#uninstall)
 
 <p align="center">
-  <img src="docs/rex-cyn-pink.png" width="349" alt="Meters for Rex running in a Rex pane with the Cyn Pink theme, showing Codex and Claude usage limits, reset times and hourly token activity">
+  <img src="docs/rex-cyn-pink.png" width="348" alt="Meters for Rex running in a Rex pane with the Cyn Pink theme, showing Codex and Claude usage limits, reset times and a runout estimate">
   <br>
   <em>Live Rex sidebar with sample data in Cyn Pink. Press <kbd>t</kbd>, <kbd>2</kbd>, then <kbd>Enter</kbd> to try it.</em>
 </p>
@@ -77,7 +77,16 @@ After installation, open a new or existing Rex session. At the **shell prompt** 
 rex-meter
 ```
 
-The sidebar opens on the right and keeps your original pane focused. Run the command once in each session where you want a sidebar. No need to reinstall or return to the cloned directory.
+The default **75/25 split** keeps the left 75% for your terminal and opens the meter in the right 25%. Your original pane keeps keyboard focus.
+
+### Set the sidebar width
+
+```sh
+rex-meter --width 30    # Give the meter 30% of the split
+rex-meter --width 25    # Restore the default 75/25 split
+```
+
+Use a whole percentage from 1 to 99. If the tab already has a right-hand pane labeled Usage, the command resizes it in place. Otherwise it opens a new meter. The width applies to this split only. Auto-start still uses 25% in new tabs.
 
 If you see `command not found`, use the full path. This works even if `~/.local/bin` isn't on your PATH.
 
@@ -114,7 +123,7 @@ Click inside the sidebar or live dashboard to focus it. To try **Cyn Pink**, pre
 | `↑` or `k` | Scroll up | Preview the previous theme |
 | `↓` or `j` | Scroll down | Preview the next theme |
 | `1`–`5` | — | Preview a built-in theme by number |
-| `6` | — | Preview your current custom palette, if present |
+| `6`–`9` | — | Preview additional themes by their displayed numbers |
 | `Enter` | — | Save the selection and return to the dashboard |
 | `Esc` or `q` | Quit the dashboard | Cancel without saving |
 
@@ -148,6 +157,20 @@ To restore your edits later, run `rex-meter theme import my-mix.json`. To return
 
 Use quoted six-digit hex colors. Choose from `background`, `title`, `text`, `divider`, `muted`, `normal`, `warning`, `critical`, `codex`, `claude`, `gemini`, `opencode` and `custom` (the shared color for additional agents). The thresholds stay at 75% and 90%.
 
+### Save themes in the picker
+
+After editing colors or importing a theme, give the current palette a name to keep it in your local library.
+
+```sh
+rex-meter theme save midnight
+rex-meter theme list
+rex-meter theme midnight
+```
+
+Use a unique name with 1–32 lowercase letters, digits, hyphens or underscores, starting with a letter or digit. Saving keeps a copy in `~/.config/rex-meter/themes/` and never overwrites an existing file.
+
+Press **t** to open the picker. The five built-ins come first, followed by saved themes in alphabetical order. Use **↑/↓** or **j/k** to scroll beyond the first nine entries and **Enter** to apply. The list scrolls to keep the selection visible.
+
 ### Share a theme
 
 Run `rex-meter theme copy` and paste the result into a message. The recipient copies just the JSON and runs `rex-meter theme paste`. Only color settings are shared. Clipboard commands use macOS's local clipboard.
@@ -159,7 +182,7 @@ rex-meter theme export my-theme.json
 rex-meter theme import my-theme.json
 ```
 
-Importing, pasting or selecting a preset replaces the active palette at `~/.config/rex-meter/theme.json`. Export first to keep a custom palette. The picker includes your active custom palette until you replace it. Run `rex-meter theme default` to reset. Unspecified colors use terminal defaults. The `once` command stays plain text.
+Importing, pasting or selecting a preset replaces the active palette at `~/.config/rex-meter/theme.json`. Save or export first to keep a custom palette. The picker includes your active custom palette until you replace it. Run `rex-meter theme default` to reset. Unspecified colors use terminal defaults. The `once` command stays plain text.
 
 ## Add an agent
 
@@ -207,7 +230,7 @@ Meters reads the local files listed under [Supported agents](#supported-agents).
 
 ### How runout estimates work
 
-**Est. runout** shows when you might hit 100% if your recent pace continues. **Before reset** shows the estimated wait until the limit refreshes. In the screenshot, usage is projected to hit the limit at 13:23, about 1 hour and 10 minutes before reset.
+**Est. runout** shows when you might hit 100% if your recent pace continues. **Before reset** shows the estimated wait until the limit refreshes. In the screenshot, usage is projected to hit the limit at 22:23, about 1 hour and 10 minutes before reset.
 
 Meters uses changes in reported percentages, independent of token counts. It needs a reset time, three readings and at least two percentage points of growth in the same window. The five-hour forecast uses up to the last hour with at least five minutes of history. Weekly forecasts use up to 24 hours with at least one hour of history. A drop in usage or a new reset window starts a fresh estimate.
 
