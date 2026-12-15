@@ -269,4 +269,8 @@ Token totals come from local activity. Account limits require separate data from
 
 Close the sidebar and run `/usr/bin/python3 install.py remove` from the original checkout. This disables the optional auto-start hook and removes the matching executable and status line, leaving the settings backup, custom snapshots and cache in place.
 
+## Note from dev
+
+Hi, feel free to fork, share your themes and updates. Made this because Rex has become my favorite multiplexer and this has helped with my workflow :)
+
 [MIT license](LICENSE)
