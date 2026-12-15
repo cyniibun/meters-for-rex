@@ -84,6 +84,45 @@ class MeterTests(unittest.TestCase):
         self.assertIn('Est. runout',out)
         self.assertIn('Before reset',out)
 
+    def test_codex_duration_mapping(self):
+        windows = self.api['codex_windows']
+        weekly = dict(window_minutes=10080,used_percent=42)
+        short = dict(window_minutes=300,used_percent=7)
+        legacy = dict(used_percent=33)
+        self.assertEqual(list(windows(dict(primary=weekly,secondary=short))),
+                         [('5h',short),('7d',weekly)])
+        self.assertEqual(list(windows(dict(secondary=weekly))),[('7d',weekly)])
+        self.assertEqual(list(windows(dict(primary=weekly,secondary=legacy))),[('7d',weekly)])
+        self.assertEqual(list(windows(dict(primary=legacy))),[('5h',legacy)])
+        self.assertEqual(list(windows(dict(primary=dict(legacy,window_minutes=1440))))[0][0],'1d')
+
+    def test_codex_weekly_primary_forecast(self):
+        import time,datetime
+        folder = self.api['codex_root']
+        folder.mkdir(parents=True)
+        now = time.time()
+        reader = self.api['Reader']()
+        reader.update()
+        reader.start = now-86400
+        path = folder/'weekly.jsonl'
+        def sample(minutes,pct):
+            stamp = datetime.datetime.fromtimestamp(now-minutes*60).isoformat()
+            window = dict(window_minutes=10080,used_percent=pct,resets_at=int(now+86400))
+            return json.dumps(dict(timestamp=stamp,payload=dict(type='token_count',
+                rate_limits=dict(primary=window,secondary=None))))+'\n'
+        path.write_text(sample(10,60)+sample(5,65)+sample(0,70))
+        out = self.api['view'](reader,42,40,False)
+        self.assertNotIn('5h',out)
+        self.assertIn('7d',out)
+        self.assertIn('30%',out)
+        self.assertIn('Collecting data',out)
+        self.assertNotIn('Est. runout',out)
+        with path.open('a') as fp:
+            fp.write(sample(90,50))
+        out = self.api['view'](reader,42,40,False)
+        self.assertIn('Est. runout',out)
+        self.assertNotIn(('CODEX','5h'),reader.history)
+
     def test_codex_out_of_order(self):
         import time,datetime
         folder = self.api['codex_root']

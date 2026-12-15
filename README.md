@@ -227,7 +227,7 @@ Meters saves this preference in `~/.config/rex-meter/usage-mode` across restarts
 
 The sidebar checks local files every four seconds. Limits update when the provider reports them. A dash means unavailable or expired. If Claude limits are missing, start a new Claude Code session and send a message on a supported plan.
 
-- **5h / 7d** show the percentage of your allowance remaining or used and the time until reset.
+- **5h / 7d** show the percentage of your allowance remaining or used and the time until reset. Codex shows only reported windows, so a weekly-only limit appears under **7d**. Older logs without durations use the original primary and secondary labels.
 - **ctx** shows the percentage of context space remaining or used and reflects the most recently reported session for each tool on this Mac. Codex context is estimated from the latest request.
 - **In / out** estimates today's tokens across local sessions since local midnight. Input includes cached tokens. These counts can differ from billing.
 

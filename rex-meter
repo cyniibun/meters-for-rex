@@ -284,13 +284,36 @@ def custom_cards():
         except (OSError,ValueError,RecursionError,OverflowError):
             yield path.stem,203,None,[],{},None
 
+def codex_windows(limits):
+    """Prefer declared durations over positional hints in older logs."""
+    windows = {}
+    legacy = {}
+    for field,default in [('primary',300),('secondary',10080)]:
+        window = limits.get(field)
+        if not isinstance(window,dict) or 'used_percent' not in window:
+            continue
+        minutes = window.get('window_minutes')
+        if minutes is None:
+            legacy[default] = window
+        elif type(minutes) is int and minutes>0:
+            windows.setdefault(minutes,window)
+    for minutes,window in sorted({**legacy,**windows}.items()):
+        if minutes%1440==0:
+            label = f'{minutes//1440}d'
+        elif minutes%60==0:
+            label = f'{minutes//60}h'
+        else:
+            label = f'{minutes}m'
+        yield label,window
+
 def cards(reader):
     for i,s in enumerate(reader.update()):
         if i in reader.hidden:
             continue
         events = reader.events[i].values()
         tokens = {key:sum(e[j] for e in events) for j,key in enumerate(('input','output','cached'))}
-        gauges = [(key,*s.get(key,(None,None))) for key in ('5h','7d')]
+        keys = ('5h','7d') if i else [k for k in s if k not in ('time','ctx')]
+        gauges = [(key,*s.get(key,(None,None))) for key in keys]
         gauges.append(('ctx',s.get('ctx'),None))
         yield ('CODEX','CLAUDE')[i],(81,215)[i],s.get('time'),gauges,tokens,events
     custom = list(custom_cards())
@@ -378,14 +401,12 @@ class Reader:
             u = info.get('last_token_usage') or {}
             if limits.get('limit_id','codex')=='codex':
                 snap = {'time':t}
-                for k,name in [('primary','5h'),('secondary','7d')]:
-                    w = limits.get(k)
-                    if w:
-                        snap[name] = [w['used_percent'],w.get('resets_at')]
-                        samples = self.codex_samples.setdefault(name,{})
-                        minute = int(t//60)
-                        if samples.get(minute,[-1])[0]<=t and w.get('resets_at'):
-                            samples[minute] = [t,*snap[name]]
+                for name,w in codex_windows(limits):
+                    snap[name] = [w['used_percent'],w.get('resets_at')]
+                    samples = self.codex_samples.setdefault(name,{})
+                    minute = int(t//60)
+                    if samples.get(minute,[-1])[0]<=t and w.get('resets_at'):
+                        samples[minute] = [t,*snap[name]]
                 if t<self.codex.get('time',0): return self.record_codex(info,u,t)
                 if len(snap)>1:
                     self.codex = snap
