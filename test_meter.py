@@ -290,6 +290,29 @@ class MeterTests(unittest.TestCase):
             self.assertEqual(launch([]),0)
             self.assertEqual(call.call_args.args[0][-3:],['block','close','right'])
 
+    def test_usage_toggle_persists(self):
+        self.cli('report','Demo',data=json.dumps({'limits':{'Daily':{'used':80}},'context':35}))
+        self.assertEqual(self.api['usage_mode'](),'remaining')
+        reader = self.api['Reader']()
+        before = self.api['view'](reader,44,30)
+        self.assertIn('20%',before)
+        self.assertIn('65%',before)
+        self.api['toggle_usage']()
+        after = self.api['view'](reader,44,30)
+        self.assertIn('80%',after)
+        self.assertIn('35%',after)
+        self.assertEqual(before.count('\033[38;5;220m'),after.count('\033[38;5;220m'))
+        self.assertIn('REX  /  USED',self.cli('once').stdout)
+        self.assertIn('Claude · used',self.cli('hook',data='{"context_window":{"used_percentage":35}}').stdout)
+        self.api['toggle_usage']()
+        self.assertIn('REMAINING',self.cli('once').stdout)
+
+    def test_invalid_mode_defaults_to_remaining(self):
+        path = self.api['mode_path']
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b'bad mode')
+        self.assertEqual(self.api['usage_mode'](),'remaining')
+
     def test_remaining_gauges(self):
         self.cli('report','Demo',data=json.dumps({'limits':{'Full':{'used':0},'Empty':{'used':100}},'context':73}))
         out = self.cli('once').stdout

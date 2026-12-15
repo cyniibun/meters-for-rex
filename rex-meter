@@ -98,21 +98,39 @@ def update_claude(incoming):
         os.replace(fp.name,cache)
         return out
 
-def remaining(used):
-    return min(100,max(0,100-used))
+mode_path = home/'.config/rex-meter/usage-mode'
+
+def usage_mode():
+    try:
+        if mode_path.read_bytes().strip() == b'used':
+            return 'used'
+    except OSError:
+        pass
+    return 'remaining'
+
+def toggle_usage():
+    mode = 'used' if usage_mode() == 'remaining' else 'remaining'
+    mode_path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+    with tempfile.NamedTemporaryFile('w',dir=mode_path.parent,delete=False) as fp:
+        fp.write(mode+'\n')
+    os.replace(fp.name,mode_path)
+
+def display_pct(used,mode):
+    return min(100,max(0,used if mode=='used' else 100-used))
 
 def hook(data):
     limits = data.get('rate_limits') or {}
     out = {'time': time.time(), 'ctx': (data.get('context_window') or {}).get('used_percentage')}
-    label = ['Claude · remaining']
+    mode = usage_mode()
+    label = ['Claude · '+mode]
     for key, short in [('five_hour','5h'), ('seven_day','7d')]:
         entry = limits.get(key) or {}
         pct = entry.get('used_percentage')
         if isinstance(pct,(int,float)):
             out[short] = [pct,entry.get('resets_at')]
-            label.append(f'{short} {remaining(pct):g}%')
+            label.append(f'{short} {display_pct(pct,mode):g}%')
     if out['ctx'] is not None:
-        label.append(f"ctx {remaining(out['ctx']):g}%")
+        label.append(f"ctx {display_pct(out['ctx'],mode):g}%")
     if len(out)>2 or out['ctx'] is not None:
         received = response_time(data)
         if received is not None:
@@ -565,6 +583,7 @@ def choose(menu,key):
     return choices,index
 
 def view(reader,width,height,color=True,menu=None):
+    mode = usage_mode()
     palette = current_theme() if color else {}
     if menu:
         choices,index = menu
@@ -591,13 +610,14 @@ def view(reader,width,height,color=True,menu=None):
         row('Enter save','Esc back',255)
         if height>=14:
             row('─'*w,c=240)
-            row('Remaining %',c=81)
-            for code,pct in ((79,58),(220,20),(203,5)):
+            row(mode.title()+' %',c=81)
+            for code,sample in ((79,42),(220,80),(203,95)):
+                pct = display_pct(sample,mode)
                 used = round((w-6)*pct/100)
                 row('▃'*used+'▁'*(w-6-used),str(pct)+'%',code)
         rows = rows[:height]
     else:
-        row('REX  /  REMAINING' if w>=23 else '% LEFT',time.strftime('%H:%M'),255)
+        row(('REX  /  ' if w>=23 else '')+mode.upper(),time.strftime('%H:%M'),255)
         row('─'*w,c=240)
         for name,hue,stamp,gauges,tokens,events in cards(reader):
             age = duration(now-stamp)+' ago' if stamp else 'waiting'
@@ -612,10 +632,10 @@ def view(reader,width,height,color=True,menu=None):
                     row(k,'—',244)
                     continue
                 n = w-6-max(4,len(k)+1)
-                left = remaining(pct)
-                filled = round(n*left/100)
+                shown = display_pct(pct,mode)
+                filled = round(n*shown/100)
                 bar = '▃'*filled+'▁'*(n-filled) if n>=3 else ''
-                row(k.ljust(4)+(' ' if len(k)>=4 else '')+bar,f'{left:.0f}%',203 if pct>=90 else 220 if pct>=75 else 79)
+                row(k.ljust(4)+(' ' if len(k)>=4 else '')+bar,f'{shown:.0f}%',203 if pct>=90 else 220 if pct>=75 else 79)
                 if end:
                     key = (name,k)
                     reading = reader.claude_times.get(k,stamp) if name=='CLAUDE' else stamp
@@ -650,6 +670,7 @@ def view(reader,width,height,color=True,menu=None):
             row('No agents detected',c=215)
         label = theme_name(palette)
         footer = 't '+label+'  q quit' if w>=27 else 't theme'
+        if w>=len(footer)+20: footer = 'u toggle  '+footer
         if color and len(rows)>=height:
             size = max(1,height-3)
             reader.offset = max(0,min(reader.offset,len(rows)-2-size))
@@ -657,7 +678,7 @@ def view(reader,width,height,color=True,menu=None):
             row('j/k scroll',footer,245)
         else:
             reader.offset = 0
-            row('% left',footer if color else '',245)
+            row('u toggle' if color and not footer.startswith('u ') else '% '+mode,footer if color else '',245)
     if bg:
         rows.extend([bg+' '*max(0,width-1)+'\033[K\033[0m']*max(0,height-len(rows)))
     return '\n'.join(rows)
@@ -676,6 +697,13 @@ def live():
             if not key: break
             if menu:
                 menu = choose(menu,key)
+                continue
+            if key in (b'u',b'U'):
+                try:
+                    toggle_usage()
+                except OSError:
+                    print('\033[HUnable to save display mode',end='',flush=True)
+                    time.sleep(1)
                 continue
             if key in (b't',b'T'):
                 menu = picker()

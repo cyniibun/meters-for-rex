@@ -119,6 +119,7 @@ Click inside the sidebar or live dashboard to focus it. To try **Cyn Pink**, pre
 
 | Key | Dashboard | Theme picker |
 | --- | --- | --- |
+| `u` or `U` | Toggle remaining and used percentages | — |
 | `t` or `T` | Open the picker | — |
 | `↑` or `k` | Scroll up | Preview the previous theme |
 | `↓` or `j` | Scroll down | Preview the next theme |
@@ -220,12 +221,14 @@ A custom snapshot named Gemini or OpenCode takes precedence over its automatic r
 
 ## What the numbers mean
 
-The bars count down from 100% to 0% as you use your allowance. The Claude status line also shows remaining percentages. Token totals still count up, and custom JSON inputs still report percentages used.
+**Remaining is the default.** Focus the dashboard and press **u** to switch between **Remaining** and **Used**. For example, 20% remaining becomes 80% used. Press **u** again to switch back.
+
+Meters saves this preference in `~/.config/rex-meter/usage-mode` across restarts. Other panes pick it up on refresh. The setting also applies to `rex-meter once`, the theme preview and the next Claude status line update. Token totals, warning thresholds, forecasts and custom JSON input values stay unchanged.
 
 The sidebar checks local files every four seconds. Limits update when the provider reports them. A dash means unavailable or expired. If Claude limits are missing, start a new Claude Code session and send a message on a supported plan.
 
-- **5h / 7d** show the percentage of your allowance remaining and the time until reset.
-- **ctx** shows the percentage of context space remaining and reflects the most recently reported session for each tool on this Mac. Codex context is estimated from the latest request.
+- **5h / 7d** show the percentage of your allowance remaining or used and the time until reset.
+- **ctx** shows the percentage of context space remaining or used and reflects the most recently reported session for each tool on this Mac. Codex context is estimated from the latest request.
 - **In / out** estimates today's tokens across local sessions since local midnight. Input includes cached tokens. These counts can differ from billing.
 
 Meters reads the local files listed under [Supported agents](#supported-agents). It saves custom snapshots in `~/.config/rex-meter/agents/` and Claude percentages and timestamps in `~/Library/Caches/RexMeter/claude.json`. It makes no external network requests.
