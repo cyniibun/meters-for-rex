@@ -494,7 +494,7 @@ def theme_command(args):
         if not args or args==['list']:
             print('Active:',theme_name(palette,choices))
             for name,p in choices.items():
-                print(name.ljust(10)+''.join(foreground(k,p)+'██ ' for k in (81,215,111,114,141,79,220,203))+'\033[0m')
+                print(name.ljust(10)+''.join(foreground(k,p)+'▃▃ ' for k in (81,215,111,114,141,79,220,203))+'\033[0m')
             print('Colors: background,',', '.join(dict.fromkeys(roles.values())))
             print('rex-meter theme PRESET | save NAME | set COLOR "#RRGGBB" | export FILE | import FILE | copy | paste')
             return
@@ -591,7 +591,7 @@ def view(reader,width,height,color=True,menu=None):
             row('Usage preview',c=81)
             for code,pct in ((79,42),(220,80),(203,95)):
                 used = round((w-6)*pct/100)
-                row('█'*used+'░'*(w-6-used),str(pct)+'%',code)
+                row('▃'*used+'▁'*(w-6-used),str(pct)+'%',code)
         rows = rows[:height]
     else:
         row('REX  /  USAGE',time.strftime('%H:%M'),255)
@@ -610,7 +610,7 @@ def view(reader,width,height,color=True,menu=None):
                     continue
                 n = w-6-max(4,len(k)+1)
                 used = round(n*min(100,max(0,pct))/100)
-                bar = '█'*used+'░'*(n-used) if n>=3 else ''
+                bar = '▃'*used+'▁'*(n-used) if n>=3 else ''
                 row(k.ljust(4)+(' ' if len(k)>=4 else '')+bar,f'{pct:.0f}%',203 if pct>=90 else 220 if pct>=75 else 79)
                 if end:
                     key = (name,k)

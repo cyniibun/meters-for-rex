@@ -133,7 +133,7 @@ class MeterTests(unittest.TestCase):
         menu = choose(self.api['picker'](),b'2')
         preview = self.api['view'](self.api['Reader'](),36,20,menu=menu)
         self.assertIn('› 2  cyn-pink',preview)
-        self.assertIn('██░░',preview)
+        self.assertIn('▃▃▁▁',preview)
         self.assertIn('\033[48;2;0;0;0m',preview)
         self.assertIsNone(choose(menu,b'\x1b'))
         self.assertEqual(self.api['current_theme'](),{})

@@ -230,7 +230,7 @@ Meters reads the local files listed under [Supported agents](#supported-agents).
 
 ### How runout estimates work
 
-**Est. runout** shows when you might hit 100% if your recent pace continues. **Before reset** shows the estimated wait until the limit refreshes. In the screenshot, usage is projected to hit the limit at 22:23, about 1 hour and 10 minutes before reset.
+**Est. runout** shows when you might hit 100% if your recent pace continues. **Before reset** shows the estimated wait until the limit refreshes. In the screenshot, usage is projected to hit the limit at 22:24, about 1 hour and 10 minutes before reset.
 
 Meters uses changes in reported percentages, independent of token counts. It needs a reset time, three readings and at least two percentage points of growth in the same window. The five-hour forecast uses up to the last hour with at least five minutes of history. Weekly forecasts use up to 24 hours with at least one hour of history. A drop in usage or a new reset window starts a fresh estimate.
 
